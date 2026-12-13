@@ -45,11 +45,38 @@
                         <path d="m20 20-3.5-3.5"></path>
                     </svg>
                     <input type="text" id="new-chat-username" placeholder="Поиск"
-                           aria-label="Поиск по имени пользователя" autocomplete="off">
+                           aria-label="Поиск по чатам и сообщениям" autocomplete="off"
+                           aria-controls="search-panel" aria-expanded="false">
+                    <button type="button" id="search-clear" class="search-clear-btn hidden"
+                            aria-label="Очистить поиск" title="Очистить">×</button>
                 </form>
             </div>
-            <ul id="user-search-results" class="user-search-results hidden"></ul>
             <p id="new-chat-error" class="error hidden new-chat-error"></p>
+            <div id="search-panel" class="search-panel hidden" aria-hidden="true">
+                <div id="search-suggestions" class="search-suggestions">
+                    <p id="search-suggestions-status" class="search-status hidden"></p>
+                    <section id="search-contacts-section" class="search-section">
+                        <h2 class="search-section-title">Недавние контакты</h2>
+                        <div id="search-contacts" class="search-contacts"></div>
+                    </section>
+                    <section id="search-recent-section" class="search-section">
+                        <h2 class="search-section-title">Недавние чаты</h2>
+                        <ul id="search-recent" class="search-recent"></ul>
+                    </section>
+                </div>
+                <div id="search-results" class="search-results hidden">
+                    <p id="search-status" class="search-status hidden"></p>
+                    <section id="search-messages-section" class="search-section">
+                        <h2 class="search-section-title">Сообщения</h2>
+                        <ul id="search-messages" class="search-messages"></ul>
+                    </section>
+                    <section id="search-users-section" class="search-section">
+                        <h2 class="search-section-title">Пользователи</h2>
+                        <ul id="search-users" class="search-user-list"></ul>
+                    </section>
+                    <p id="search-empty" class="search-empty hidden">Ничего не найдено</p>
+                </div>
+            </div>
             <ul id="chat-list" class="chat-list"></ul>
         </aside>
         <div id="sidebar-resizer" class="resizer" role="separator"

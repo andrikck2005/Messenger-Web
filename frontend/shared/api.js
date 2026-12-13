@@ -89,6 +89,11 @@ export const API = {
         return this.request("/api/chats");
     },
 
+    // Поиск по всей истории: сервер возвращает чаты с фрагментами сообщений.
+    searchChats(query) {
+        return this.request(`/api/chats/search?q=${encodeURIComponent(query)}`);
+    },
+
     getPresence() {
         return this.request("/api/presence");
     },

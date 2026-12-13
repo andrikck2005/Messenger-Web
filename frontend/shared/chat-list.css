@@ -109,3 +109,253 @@
     background: var(--bg-active);
     color: var(--text);
 }
+
+/* ============================
+   Поиск: контакты, чаты и сообщения
+   ============================ */
+
+.search-clear-btn {
+    flex-shrink: 0;
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 50%;
+    background: var(--bg-control);
+    color: var(--text-muted);
+    font-size: 15px;
+    line-height: 1;
+}
+
+.search-clear-btn:hover {
+    background: var(--bg-active);
+    color: var(--text);
+}
+
+/* Панель занимает место списка чатов, пока поиск открыт */
+.search-panel {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--bg-elevated);
+    -webkit-overflow-scrolling: touch;
+}
+
+.search-section {
+    padding-bottom: 6px;
+}
+
+.search-section-title {
+    margin: 0;
+    padding: 10px 14px 6px;
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+/* Недавние контакты: горизонтальная лента аватарок */
+.search-contacts {
+    display: flex;
+    gap: 2px;
+    overflow-x: auto;
+    padding: 2px 10px 8px;
+    scrollbar-width: thin;
+}
+
+.search-contact {
+    flex: 0 0 auto;
+    width: 72px;
+    padding: 6px 2px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: inherit;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.search-contact:hover,
+.search-contact:focus-visible {
+    background: var(--bg-hover);
+    outline: none;
+}
+
+/* Аватар в ленте контактов и строке результатов */
+.search-contact-avatar,
+.search-row-avatar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--accent-light), var(--accent-active));
+    color: #fff;
+    font-weight: 600;
+}
+
+.search-contact-avatar {
+    width: 48px;
+    height: 48px;
+    font-size: 17px;
+}
+
+.search-contact-name {
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--text-soft);
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.search-recent,
+.search-messages,
+.search-user-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.search-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--bg-hover);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.search-row:hover,
+.search-row:focus-visible {
+    background: var(--bg-hover);
+    outline: none;
+}
+
+.search-row-avatar {
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    font-size: 15px;
+}
+
+/* Точка «в сети» позиционируется относительно аватара */
+.search-contact-avatar.presence-host,
+.search-row-avatar.presence-host {
+    position: relative;
+    overflow: visible;
+}
+
+.search-row-avatar-fav {
+    background: var(--favorite-bg);
+    color: var(--favorite-text);
+}
+
+.search-row-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.search-row-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+}
+
+.search-row-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.search-row-time {
+    flex-shrink: 0;
+    color: var(--text-muted);
+    font-size: 11px;
+}
+
+.search-row-text {
+    margin-top: 2px;
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 1.35;
+}
+
+.search-messages .search-row-text {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+}
+
+.search-row-text mark {
+    background: transparent;
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.search-row-meta {
+    margin-top: 2px;
+    color: var(--text-muted);
+    font-size: 11px;
+}
+
+.search-user-username {
+    font-size: 12px;
+}
+
+.search-row-unread {
+    flex-shrink: 0;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+}
+
+.search-start-row {
+    color: var(--accent);
+}
+
+.search-start-icon {
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px dashed var(--accent);
+    border-radius: 50%;
+    font-size: 20px;
+    font-weight: 400;
+}
+
+.search-status,
+.search-empty {
+    margin: 0;
+    padding: 18px 14px;
+    color: var(--text-muted);
+    font-size: 13px;
+    text-align: center;
+}

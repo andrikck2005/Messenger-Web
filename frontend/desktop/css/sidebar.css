@@ -11,7 +11,7 @@
 
 /* Узкая панель: поиск и подписи скрыты, остаются только аватарки чатов */
 .chat-sidebar.icons .sidebar-header,
-.chat-sidebar.icons #user-search-results,
+.chat-sidebar.icons #search-panel,
 .chat-sidebar.icons #new-chat-error,
 .chat-sidebar.icons .chat-item.loading-item {
     display: none;

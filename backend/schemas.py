@@ -133,6 +133,27 @@ class ChatListResponse(BaseModel):
     chats: list[ChatResponse]
 
 
+class ChatSearchResult(BaseModel):
+    """Найденный чат: совпадение в названии или в тексте сообщений."""
+
+    chat: ChatResponse
+    # "message" — совпал текст переписки, "title" — название или @username.
+    match_type: str = "message"
+    # Последнее подходящее сообщение: по нему открывается переписка.
+    message_id: int | None = None
+    # Фрагмент текста вокруг совпадения; у совпадения по названию — None.
+    snippet: str | None = None
+    matched_at: UtcDatetime | None = None
+    # Сколько сообщений в этом чате содержат запрос.
+    matches_count: int = 0
+    sender_nickname: str | None = None
+
+
+class ChatSearchResponse(BaseModel):
+    query: str
+    results: list[ChatSearchResult] = []
+
+
 class ChatPinResponse(BaseModel):
     """Результат закрепления чата: сама настройка хранится у участника."""
 

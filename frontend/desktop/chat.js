@@ -23,7 +23,7 @@ import {
 import { MessageActions } from "../shared/message-actions.js";
 import { ChatListActions } from "../shared/chat-list-actions.js";
 import { PinnedMessage } from "../shared/pinned-message.js";
-import { UserSearch } from "../shared/user-search.js";
+import { ChatSearch } from "../shared/chat-search.js";
 import { GroupInfo } from "../shared/group-info.js";
 import { ChannelBar, ChannelInfo } from "../shared/channels.js";
 import { PeerInfo } from "./peer-info.js";
@@ -110,7 +110,7 @@ export const Chat = {
             () => this.addPeerToContacts();
         document.getElementById("chat-contact-banner-close").onclick =
             () => this.dismissContactSuggestion();
-        UserSearch.init((chat) => this.openChatFromResponse(chat));
+        ChatSearch.init((chat) => this.openChatFromResponse(chat));
 
         document.addEventListener("messenger:avatar-updated", () => {
             // В списке чатов мог измениться собеседник, а в шапке — его аватар

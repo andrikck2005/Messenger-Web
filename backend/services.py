@@ -370,6 +370,184 @@ def _message_preview(
     return None
 
 
+def _like_escape(value: str) -> str:
+    """Экранирует символы шаблона LIKE: запрос ищется как обычный текст."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _search_snippet(text: str, query: str, radius: int = 60) -> str:
+    """Короткий фрагмент вокруг первого совпадения — для строки результатов."""
+    lowered = text.lower()
+    index = lowered.find(query.lower())
+    if index < 0:
+        # Совпадение могло быть в другом поле (например, в названии чата).
+        return text[: radius * 2].strip()
+
+    start = max(0, index - radius)
+    end = min(len(text), index + len(query) + radius)
+    snippet = text[start:end].strip()
+    if start > 0:
+        snippet = "…" + snippet
+    if end < len(text):
+        snippet += "…"
+    return snippet
+
+
+def search_chats(
+    db: Session,
+    user: models.User,
+    query: str,
+    limit: int = 50,
+) -> schemas.ChatSearchResponse:
+    """Ищет запрос по всему тексту сообщений во всех чатах пользователя.
+
+    Дополнительно совпадает название чата и @username собеседника, но
+    основной результат — фрагменты переписки. Поиск идёт по видимым чатам:
+    скрытые и чужие переписки в выдачу не попадают.
+    """
+    text = (query or "").strip()
+    if not text:
+        return schemas.ChatSearchResponse(query="", results=[])
+
+    pattern = f"%{_like_escape(text)}%"
+    common_filters = (
+        models.Message.is_deleted.isnot(True),
+        models.Message.text.isnot(None),
+        models.Message.text.ilike(pattern, escape="\\"),
+    )
+
+    # По каждому чату: id последнего совпадения и сколько всего совпало.
+    chat_rows = (
+        db.query(
+            models.Message.chat_id,
+            func.max(models.Message.id).label("last_id"),
+            func.count(models.Message.id).label("matches"),
+        )
+        .join(
+            models.ChatMember,
+            and_(
+                models.ChatMember.chat_id == models.Message.chat_id,
+                models.ChatMember.user_id == user.id,
+            ),
+        )
+        .filter(
+            models.Message.chat_id.isnot(None),
+            models.ChatMember.is_hidden.isnot(True),
+            *common_filters,
+        )
+        .group_by(models.Message.chat_id)
+        .order_by(func.max(models.Message.id).desc())
+        .limit(limit)
+        .all()
+    )
+
+    # «Избранное» живёт вне chats: это личные заметки владельца.
+    favorite_last_id, favorite_matches = (
+        db.query(
+            func.max(models.Message.id),
+            func.count(models.Message.id),
+        )
+        .filter(
+            models.Message.chat_id.is_(None),
+            models.Message.sender_id == user.id,
+            *common_filters,
+        )
+        .one()
+    )
+
+    last_ids = [row.last_id for row in chat_rows]
+    if favorite_last_id is not None:
+        last_ids.append(favorite_last_id)
+
+    latest: dict[int, tuple[models.Message, str | None]] = {}
+    if last_ids:
+        latest_rows = (
+            db.query(models.Message, models.User.nickname)
+            .join(models.User, models.User.id == models.Message.sender_id)
+            .filter(models.Message.id.in_(last_ids))
+            .all()
+        )
+        latest = {msg.id: (msg, nickname) for msg, nickname in latest_rows}
+
+    # list_chats уже собирает названия, аватары и собеседников: не дублируем
+    # правила отображения в поиске.
+    visible = {chat.id: chat for chat in list_chats(db, user).chats}
+    hits: list[schemas.ChatSearchResult] = []
+
+    for row in chat_rows:
+        found = latest.get(row.last_id)
+        chat = visible.get(row.chat_id)
+        if found is None or chat is None:
+            continue
+        msg, nickname = found
+        hits.append(
+            schemas.ChatSearchResult(
+                chat=chat,
+                match_type="message",
+                message_id=msg.id,
+                snippet=_search_snippet(msg.text or "", text),
+                matched_at=msg.created_at,
+                matches_count=int(row.matches),
+                sender_nickname=nickname,
+            )
+        )
+
+    if favorite_last_id is not None and int(favorite_matches or 0) > 0:
+        found = latest.get(favorite_last_id)
+        chat = visible.get(FAVORITES_CHAT_ID)
+        if found is not None and chat is not None:
+            msg, nickname = found
+            hits.append(
+                schemas.ChatSearchResult(
+                    chat=chat,
+                    match_type="message",
+                    message_id=msg.id,
+                    snippet=_search_snippet(msg.text or "", text),
+                    matched_at=msg.created_at,
+                    matches_count=int(favorite_matches),
+                    sender_nickname=nickname,
+                )
+            )
+
+    # Совпадение по названию чата или @username — тоже полезный результат,
+    # даже если в переписке этого слова нет.
+    needle = text.casefold()
+    matched_ids = {hit.chat.id for hit in hits}
+    title_hits: list[schemas.ChatSearchResult] = []
+    for chat in visible.values():
+        if chat.id in matched_ids:
+            continue
+        haystack = " ".join(
+            part
+            for part in (
+                chat.title,
+                chat.peer_username,
+                f"@{chat.peer_username}" if chat.peer_username else None,
+            )
+            if part
+        )
+        if needle not in haystack.casefold():
+            continue
+        title_hits.append(
+            schemas.ChatSearchResult(
+                chat=chat,
+                match_type="title",
+                snippet=None,
+                matched_at=chat.last_message_at,
+                matches_count=0,
+            )
+        )
+
+    title_hits.sort(
+        key=lambda item: item.matched_at.timestamp() if item.matched_at else 0.0,
+        reverse=True,
+    )
+    return schemas.ChatSearchResponse(
+        query=text,
+        results=hits + title_hits[:limit],
+    )
+
+
 def _require_member_row(db: Session, user: models.User, chat_id: int) -> models.ChatMember:
     """Строка членства текущего пользователя. По ней хранятся закрепление и скрытие."""
     if is_favorites(chat_id):

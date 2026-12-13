@@ -1,4 +1,4 @@
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
@@ -54,6 +54,16 @@ def get_chats(
     current_user: models.User = Depends(get_current_user),
 ):
     return services.list_chats(db, current_user)
+
+
+@router.get("/search", response_model=schemas.ChatSearchResponse)
+def search_chats(
+    q: str = Query("", max_length=100),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """Поиск по всей истории: текст сообщений, названия чатов и @username."""
+    return services.search_chats(db, current_user, q)
 
 
 @router.post("", response_model=schemas.ChatResponse)

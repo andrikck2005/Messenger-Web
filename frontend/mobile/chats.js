@@ -9,7 +9,7 @@ import { Realtime } from "../shared/realtime.js";
 import { Session } from "../shared/session.js";
 import { Settings } from "../shared/settings.js";
 import { UI } from "../shared/ui.js";
-import { UserSearch } from "../shared/user-search.js";
+import { ChatSearch } from "../shared/chat-search.js";
 import { WebPush } from "../shared/web-push.js";
 import { GroupCreate } from "../shared/group-create.js";
 import { ChannelCatalog, ChannelCreate } from "../shared/channels.js";
@@ -45,7 +45,7 @@ export const MobileChats = {
         Menu.init();
         Profile.init();
         Contacts.init();
-        UserSearch.init((chat) => {
+        ChatSearch.init((chat) => {
             window.location.href = Session.chatUrl(chat.id);
         });
         // Долгое нажатие и кнопка «⋯» в строке: закрепить или удалить чат.
