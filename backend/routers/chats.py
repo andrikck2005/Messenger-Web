@@ -347,6 +347,42 @@ def unpin_chat(
     return result
 
 
+@router.post("/{chat_id}/mute", response_model=schemas.ChatMuteResponse)
+def mute_chat(
+    chat_id: int,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    """Отключить push по чату у текущего пользователя.
+
+    Непрочитанные сообщения продолжают считаться: бейдж в списке остаётся.
+    """
+    result = services.set_chat_muted(db, current_user, chat_id, True)
+    background_tasks.add_task(
+        events.publish,
+        [current_user.id],
+        events.build_chat_event(chat_id),
+    )
+    return result
+
+
+@router.delete("/{chat_id}/mute", response_model=schemas.ChatMuteResponse)
+def unmute_chat(
+    chat_id: int,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    result = services.set_chat_muted(db, current_user, chat_id, False)
+    background_tasks.add_task(
+        events.publish,
+        [current_user.id],
+        events.build_chat_event(chat_id),
+    )
+    return result
+
+
 @router.delete("/{chat_id}", status_code=204)
 def delete_chat(
     chat_id: int,

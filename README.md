@@ -109,6 +109,10 @@
 | GET | `/api/chats/channels/{chat_id}` | информация о канале |
 | POST | `/api/chats/{chat_id}/subscribe` | подписаться на канал |
 | DELETE | `/api/chats/{chat_id}/subscribe` | отписаться от канала |
+| POST | `/api/chats/{chat_id}/pin` | закрепить чат у себя (поднимается в начало списка) |
+| DELETE | `/api/chats/{chat_id}/pin` | открепить чат |
+| POST | `/api/chats/{chat_id}/mute` | выключить уведомления по чату (бейдж непрочитанных остаётся) |
+| DELETE | `/api/chats/{chat_id}/mute` | снова включить уведомления по чату |
 | GET | `/api/chats/{chat_id}/members` | участники группы |
 | POST | `/api/chats/{chat_id}/members` | добавить участника (`user_id`) |
 | DELETE | `/api/chats/{chat_id}/members/{user_id}` | удалить участника или выйти из группы |

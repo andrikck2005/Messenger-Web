@@ -89,11 +89,13 @@ CREATE TABLE chat_members (
     -- По ним отправитель понимает, какие галочки показывать.
     last_delivered_message_id INTEGER DEFAULT NULL,
     last_read_message_id INTEGER DEFAULT NULL,
-    -- Личные настройки участника: закрепление чата и скрытие из списка.
+    -- Личные настройки участника: закрепление чата, скрытие из списка
+    -- и режим «без звука» (уведомления не приходят, счётчик остаётся).
     is_pinned BOOLEAN NOT NULL DEFAULT FALSE,
     pinned_at TIMESTAMP DEFAULT NULL,
     is_hidden BOOLEAN NOT NULL DEFAULT FALSE,
     hidden_at TIMESTAMP DEFAULT NULL,
+    is_muted BOOLEAN NOT NULL DEFAULT FALSE,
     PRIMARY KEY (chat_id, user_id)
 );
 

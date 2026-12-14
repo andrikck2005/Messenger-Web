@@ -396,6 +396,36 @@ def _dispatch_push(recipient_ids: list[int], title: str, body: str, payload: dic
             cleanup.close()
 
 
+def _unmuted_recipients(recipient_ids: list[int], chat_id: int | None) -> list[int]:
+    """Убирает получателей, включивших «без звука» для этого чата.
+
+    Настройка хранится в chat_members, поэтому её видно с любого устройства.
+    При сбое базы уведомление всё же отправляем: пропустить push из-за
+    временной ошибки хуже, чем показать его лишний раз.
+    """
+    if not recipient_ids or not chat_id or chat_id < 0:
+        return recipient_ids
+
+    db = SessionLocal()
+    try:
+        muted = {
+            user_id
+            for (user_id,) in db.query(models.ChatMember.user_id).filter(
+                models.ChatMember.chat_id == chat_id,
+                models.ChatMember.user_id.in_(recipient_ids),
+                models.ChatMember.is_muted.is_(True),
+            )
+        }
+    except Exception as error:
+        db.rollback()
+        logger.warning("Не удалось проверить «без звука» для чата %s: %s", chat_id, error)
+        return recipient_ids
+    finally:
+        db.close()
+
+    return [user_id for user_id in recipient_ids if user_id not in muted]
+
+
 def notify_new_message(
     recipient_ids: list[int],
     chat_id: int,
@@ -404,7 +434,15 @@ def notify_new_message(
     media_url: str | None,
     message_id: int,
 ) -> None:
-    """Отправляет push получателям сообщения (вызывается в фоне)."""
+    """Отправляет push получателям сообщения (вызывается в фоне).
+
+    Получатели, выключившие уведомления чата, пропускаются: бейдж
+    непрочитанных от этого не перестаёт обновляться.
+    """
+    recipient_ids = _unmuted_recipients(recipient_ids, chat_id)
+    if not recipient_ids:
+        return
+
     body = (text or "").strip()
     if media_url:
         body = f"📷 {body}".strip()
@@ -443,6 +481,10 @@ def notify_message_reaction(
     body = f"Поставил(а) реакцию {emoji} на ваше сообщение"
     if preview:
         body = f"{body}: «{preview}»"
+
+    recipient_ids = _unmuted_recipients(recipient_ids, chat_id)
+    if not recipient_ids:
+        return
 
     _dispatch_push(
         recipient_ids,

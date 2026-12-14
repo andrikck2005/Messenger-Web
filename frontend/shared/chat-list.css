@@ -1,11 +1,29 @@
 /* Список чатов: отметка закрепления и контекстное меню действий. */
 
-.chat-pin-mark {
+.chat-pin-mark,
+.chat-mute-mark {
     display: inline-block;
     margin-right: 4px;
     font-size: 11px;
     line-height: 1;
     vertical-align: 1px;
+}
+
+/* Закреплённый чат слегка подсвечивается. Тонируем псевдоэлементом, а не
+   background: у каждого дизайна свои фоны строк, и они перебили бы цвет. */
+.chat-item.chat-pinned,
+.m-chat-item.chat-pinned {
+    position: relative;
+}
+
+.chat-item.chat-pinned::before,
+.m-chat-item.chat-pinned::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--accent);
+    opacity: 0.06;
+    pointer-events: none;
 }
 
 /* Кнопка «⋯» появляется при наведении на строку чата */

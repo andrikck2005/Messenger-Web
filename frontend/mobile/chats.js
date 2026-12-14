@@ -92,6 +92,7 @@ export const MobileChats = {
 
             for (const chat of chats) {
                 const item = UI.el("li", "m-chat-item");
+                if (chat.is_pinned) item.classList.add("chat-pinned");
 
                 const avatar = UI.avatar(
                     chat.is_favorites ? "★" : chat.title,
@@ -107,6 +108,11 @@ export const MobileChats = {
                     const pin = UI.el("span", "chat-pin-mark", "📌");
                     pin.title = "Закреплённый чат";
                     titleNode.appendChild(pin);
+                }
+                if (chat.is_muted) {
+                    const mute = UI.el("span", "chat-mute-mark", "🔕");
+                    mute.title = "Уведомления выключены";
+                    titleNode.appendChild(mute);
                 }
                 titleNode.appendChild(document.createTextNode(chat.title));
                 body.appendChild(titleNode);

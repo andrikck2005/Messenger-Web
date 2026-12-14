@@ -1,4 +1,4 @@
-// Меню действий со списком чатов: закрепление и удаление.
+// Меню действий со списком чатов: закрепление, «без звука» и удаление.
 //
 // Открывается правой кнопкой на десктопе, долгим нажатием на телефоне или
 // кнопкой «⋯» в строке чата. Сами действия выполняет API, после чего страница
@@ -40,6 +40,7 @@ export const ChatListActions = {
             this.close();
             if (!chat) return;
             if (action === "pin") this.togglePin(chat);
+            else if (action === "mute") this.toggleMute(chat);
             else if (action === "delete") this.remove(chat);
         });
         (document.getElementById("app-root") || document.body).appendChild(menu);
@@ -127,6 +128,19 @@ export const ChatListActions = {
         );
         menu.appendChild(pin);
 
+        const mute = UI.el("button", "chat-menu-item");
+        mute.type = "button";
+        mute.dataset.chatAction = "mute";
+        mute.appendChild(UI.el("span", "chat-menu-icon", chat.is_muted ? "🔔" : "🔕"));
+        mute.appendChild(
+            UI.el(
+                "span",
+                "",
+                chat.is_muted ? "Включить уведомления" : "Выключить уведомления"
+            )
+        );
+        menu.appendChild(mute);
+
         const remove = UI.el("button", "chat-menu-item danger");
         remove.type = "button";
         remove.dataset.chatAction = "delete";
@@ -168,6 +182,21 @@ export const ChatListActions = {
             } else {
                 await API.pinChat(chat.id);
                 UI.toast("Чат закреплён");
+            }
+            if (this.onChange) await this.onChange();
+        } catch (err) {
+            UI.toast(err.message);
+        }
+    },
+
+    async toggleMute(chat) {
+        try {
+            if (chat.is_muted) {
+                await API.unmuteChat(chat.id);
+                UI.toast("Уведомления включены");
+            } else {
+                await API.muteChat(chat.id);
+                UI.toast("Уведомления выключены");
             }
             if (this.onChange) await this.onChange();
         } catch (err) {

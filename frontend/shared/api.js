@@ -147,6 +147,15 @@ export const API = {
         return this.request(`/api/chats/${chatId}/pin`, { method: "DELETE" });
     },
 
+    // «Без звука»: push по чату выключен, бейдж непрочитанных остаётся.
+    muteChat(chatId) {
+        return this.request(`/api/chats/${chatId}/mute`, { method: "POST" });
+    },
+
+    unmuteChat(chatId) {
+        return this.request(`/api/chats/${chatId}/mute`, { method: "DELETE" });
+    },
+
     // Убирает чат из списка; новое сообщение вернёт его обратно.
     deleteChat(chatId) {
         return this.request(`/api/chats/${chatId}`, { method: "DELETE" });

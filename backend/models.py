@@ -80,6 +80,9 @@ class ChatMember(Base):
     pinned_at = Column(DateTime, nullable=True)
     is_hidden = Column(Boolean, nullable=False, default=False)
     hidden_at = Column(DateTime, nullable=True)
+    # «Без звука»: push по этому чату не отправляется, но непрочитанные
+    # считаются и бейдж в списке остаётся.
+    is_muted = Column(Boolean, nullable=False, default=False)
 
 
 class Message(Base):

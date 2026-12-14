@@ -289,6 +289,7 @@ export const Chat = {
 
             for (const chat of chats) {
                 const item = UI.el("li", "chat-item");
+                if (chat.is_pinned) item.classList.add("chat-pinned");
                 if (chat.id === this.currentChatId) item.classList.add("active");
 
                 const avatar = UI.avatar(
@@ -309,6 +310,11 @@ export const Chat = {
                     const pin = UI.el("span", "chat-pin-mark", "📌");
                     pin.title = "Закреплённый чат";
                     titleNode.appendChild(pin);
+                }
+                if (chat.is_muted) {
+                    const mute = UI.el("span", "chat-mute-mark", "🔕");
+                    mute.title = "Уведомления выключены";
+                    titleNode.appendChild(mute);
                 }
                 titleNode.appendChild(document.createTextNode(title));
                 body.appendChild(titleNode);

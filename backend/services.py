@@ -243,6 +243,7 @@ def list_chats(db: Session, user: models.User) -> schemas.ChatListResponse:
             last_msg.is_deleted,
             models.ChatMember.is_pinned,
             models.ChatMember.pinned_at,
+            models.ChatMember.is_muted,
         )
         .join(models.ChatMember, models.ChatMember.chat_id == models.Chat.id)
         .outerjoin(last_msg, models.Chat.last_message_id == last_msg.id)
@@ -266,7 +267,18 @@ def list_chats(db: Session, user: models.User) -> schemas.ChatListResponse:
     private_ids = [chat.id for chat, *_ in rows if chat.type == "private"]
     peers = _private_peers(db, private_ids, user.id)
 
-    for chat, last_text, last_media, last_audio, last_video_note, last_at, last_deleted, is_pinned, pinned_at in rows:
+    for (
+        chat,
+        last_text,
+        last_media,
+        last_audio,
+        last_video_note,
+        last_at,
+        last_deleted,
+        is_pinned,
+        pinned_at,
+        is_muted,
+    ) in rows:
         title = chat.name
         peer_id = None
         peer_username = None
@@ -317,6 +329,7 @@ def list_chats(db: Session, user: models.User) -> schemas.ChatListResponse:
                 is_subscribed=(chat.type == "channel"),
                 is_pinned=bool(is_pinned),
                 pinned_at=pinned_at,
+                is_muted=bool(is_muted),
             )
         )
 
@@ -585,6 +598,27 @@ def set_chat_pinned(
         chat_id=chat_id,
         is_pinned=bool(member.is_pinned),
         pinned_at=member.pinned_at,
+    )
+
+
+def set_chat_muted(
+    db: Session,
+    user: models.User,
+    chat_id: int,
+    muted: bool,
+) -> schemas.ChatMuteResponse:
+    """Включает или выключает «без звука» для текущего пользователя.
+
+    Настройка личная: у группы и канала push отключается только у того, кто
+    её включил. Непрочитанные сообщения и бейдж при этом продолжают считаться.
+    """
+    member = _require_member_row(db, user, chat_id)
+    member.is_muted = bool(muted)
+    db.commit()
+    db.refresh(member)
+    return schemas.ChatMuteResponse(
+        chat_id=chat_id,
+        is_muted=bool(member.is_muted),
     )
 
 

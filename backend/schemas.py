@@ -127,6 +127,9 @@ class ChatResponse(BaseModel):
     is_pinned: bool = False
     # Когда чат закрепили: этим временем сортируются закреплённые.
     pinned_at: UtcDatetime | None = None
+    # «Без звука»: уведомления по чату не приходят, бейдж непрочитанных
+    # продолжает обновляться.
+    is_muted: bool = False
 
 
 class ChatListResponse(BaseModel):
@@ -160,6 +163,13 @@ class ChatPinResponse(BaseModel):
     chat_id: int
     is_pinned: bool
     pinned_at: UtcDatetime | None = None
+
+
+class ChatMuteResponse(BaseModel):
+    """Результат переключения режима «без звука» для текущего пользователя."""
+
+    chat_id: int
+    is_muted: bool
 
 
 class ChannelListResponse(BaseModel):
