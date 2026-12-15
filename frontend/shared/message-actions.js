@@ -17,6 +17,11 @@ import { Session } from "./session.js";
 import { UI } from "./ui.js";
 
 const LONG_PRESS_MS = 500;
+// Смахивание влево: насколько нужно увести палец, чтобы сработал ответ,
+// и насколько далеко пузырь может уехать визуально.
+const SWIPE_START_PX = 12;
+const SWIPE_REPLY_PX = 56;
+const SWIPE_MAX_PX = 84;
 
 export const MessageActions = {
     mode: "desktop",
@@ -548,6 +553,15 @@ export const MessageActions = {
         return null;
     },
 
+    // Смахивание влево — быстрый ответ. В канале ответов нет, а в режиме
+    // выбора жест не должен мешать отмечать сообщения.
+    canSwipeReply(row) {
+        if (this.mode !== "mobile" || this.selectionMode || this.isChannel) {
+            return false;
+        }
+        return Boolean(row?.__message);
+    },
+
     bindMessagesBox() {
         const box = this.box();
         if (!box) return;
@@ -610,6 +624,9 @@ export const MessageActions = {
         let longFired = false;
         let targetRow = null;
         let lastTap = null;
+        let swipeRow = null;
+        let swipeOffset = 0;
+        let swiping = false;
 
         const cancel = () => {
             if (timer) clearTimeout(timer);
@@ -617,14 +634,43 @@ export const MessageActions = {
             targetRow = null;
         };
 
+        // Возвращаем пузырь на место. Во время перетаскивания transform
+        // обновляется без анимации, после отпускания — плавно.
+        const resetSwipe = (animate = true) => {
+            const row = swipeRow;
+            swipeRow = null;
+            swipeOffset = 0;
+            if (!row || !row.isConnected) return;
+
+            row.classList.remove("swipe-active");
+            if (!animate) {
+                row.classList.remove("swipe-snap");
+                row.style.removeProperty("--swipe-x");
+                row.style.removeProperty("--swipe-progress");
+                return;
+            }
+
+            row.classList.add("swipe-snap");
+            row.style.setProperty("--swipe-x", "0px");
+            row.style.setProperty("--swipe-progress", "0");
+            setTimeout(() => {
+                if (row.classList.contains("swipe-active")) return;
+                row.classList.remove("swipe-snap");
+                row.style.removeProperty("--swipe-x");
+                row.style.removeProperty("--swipe-progress");
+            }, 220);
+        };
+
         box.addEventListener("pointerdown", (event) => {
             if (event.pointerType === "mouse") return;
             if (event.button !== undefined && event.button !== 0) return;
             cancel();
+            resetSwipe(false);
             startX = event.clientX;
             startY = event.clientY;
             moved = false;
             longFired = false;
+            swiping = false;
             targetRow = event.target.closest("[data-msg-id]")
                 || this.messageRowAtY(startY);
             // Долгое нажатие выше или ниже сообщений ничего не открывает.
@@ -645,17 +691,79 @@ export const MessageActions = {
         }, { passive: true });
 
         box.addEventListener("pointermove", (event) => {
-            if (
-                Math.abs(event.clientX - startX) > 10
-                || Math.abs(event.clientY - startY) > 10
-            ) {
-                moved = true;
-                cancel();
+            const dx = event.clientX - startX;
+            const dy = event.clientY - startY;
+
+            if (!swiping) {
+                // Горизонтальный жест должен быть заметно «левее» вертикального,
+                // иначе это обычная прокрутка ленты.
+                if (
+                    dx < -SWIPE_START_PX
+                    && Math.abs(dx) > Math.abs(dy) * 1.15
+                    && this.canSwipeReply(targetRow)
+                ) {
+                    const row = targetRow;
+                    swiping = true;
+                    moved = true;
+                    if (timer) clearTimeout(timer);
+                    timer = null;
+                    swipeRow = row;
+                    swipeRow.classList.add("swipe-active");
+                    try {
+                        box.setPointerCapture(event.pointerId);
+                    } catch (err) {
+                        // Некоторые браузеры не дают захватить указатель
+                        // в passive-обработчике — жест всё равно работает.
+                    }
+                } else {
+                    if (Math.abs(dx) > 10 || Math.abs(dy) > 10) {
+                        moved = true;
+                        // Долгое нажатие отменяем, но строку запоминаем:
+                        // палец ещё может уйти в горизонтальный свайп.
+                        if (timer) clearTimeout(timer);
+                        timer = null;
+                    }
+                    // Началась именно вертикальная прокрутка — быстрый ответ
+                    // больше не запускаем, иначе лента будет «отвечать» сама.
+                    if (Math.abs(dy) > 10 && Math.abs(dy) >= Math.abs(dx)) {
+                        targetRow = null;
+                    }
+                }
             }
+
+            if (!swiping || !swipeRow) return;
+            swipeOffset = Math.max(-SWIPE_MAX_PX, Math.min(0, dx));
+            const progress = Math.min(1, Math.abs(swipeOffset) / SWIPE_REPLY_PX);
+            swipeRow.style.setProperty("--swipe-x", `${swipeOffset}px`);
+            swipeRow.style.setProperty("--swipe-progress", progress.toFixed(3));
         }, { passive: true });
 
         box.addEventListener("pointerup", (event) => {
             cancel();
+
+            if (swiping) {
+                const row = swipeRow;
+                const message = row?.__message;
+                const trigger = swipeOffset <= -SWIPE_REPLY_PX
+                    && this.canSwipeReply(row);
+
+                resetSwipe(true);
+                swiping = false;
+                lastTap = null;
+                // После свайпа браузер может прислать click по картинке —
+                // гасим его, как и после долгого нажатия.
+                this.suppressClick = true;
+                setTimeout(() => {
+                    this.suppressClick = false;
+                }, 400);
+
+                if (trigger && message) {
+                    if (navigator.vibrate) navigator.vibrate(10);
+                    this.beginReply(message);
+                }
+                return;
+            }
+
             if (event.pointerType === "mouse" || moved || longFired) return;
             if (this.selectionMode || !this.canReact()) return;
             if (!event.target.closest(".message-bubble, .m-bubble")) {
@@ -686,6 +794,10 @@ export const MessageActions = {
         }, { passive: true });
         box.addEventListener("pointercancel", () => {
             cancel();
+            if (swiping) {
+                swiping = false;
+                resetSwipe(true);
+            }
             lastTap = null;
         }, { passive: true });
 

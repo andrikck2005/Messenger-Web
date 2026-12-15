@@ -516,7 +516,9 @@ export const MobileChat = {
 
         const birthEl = document.getElementById("peer-info-birth");
         if (user && user.birth_date) {
-            birthEl.textContent = new Date(user.birth_date).toLocaleDateString("ru-RU", {
+            // Дата рождения приходит без времени: без T00:00:00 браузер
+            // считает её UTC и в западных часовых поясах сдвигает на день.
+            birthEl.textContent = new Date(`${user.birth_date}T00:00:00`).toLocaleDateString("ru-RU", {
                 day: "numeric",
                 month: "long",
                 year: "numeric"

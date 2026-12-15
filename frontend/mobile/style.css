@@ -254,8 +254,44 @@
     gap: 4px;
     max-width: 82%;
     min-width: 0;
+    /* Свайп влево не должен прокручивать ленту по горизонтали; обычная
+       вертикальная прокрутка и масштабирование жестом остаются. */
+    position: relative;
+    touch-action: pan-y pinch-zoom;
 }
 .m-message.mine { margin-left: auto; flex-direction: row-reverse; }
+
+/* Быстрый ответ смахиванием: пузырь уезжает влево, справа проявляется
+   стрелка. Сдвиг задаётся из message-actions.js через --swipe-x. */
+.m-message .m-bubble {
+    position: relative;
+    z-index: 1;
+    transform: translateX(var(--swipe-x, 0));
+}
+.m-message.swipe-snap .m-bubble,
+.m-message.swipe-snap::after {
+    transition: transform 180ms ease-out, opacity 180ms ease-out;
+}
+.m-message::after {
+    content: "↩";
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    font-size: 18px;
+    line-height: 1;
+    opacity: var(--swipe-progress, 0);
+    transform: translateY(-50%);
+    pointer-events: none;
+    z-index: 0;
+}
 
 .m-bubble {
     min-width: 0;
