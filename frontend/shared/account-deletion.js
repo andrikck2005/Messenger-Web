@@ -7,6 +7,7 @@
 // и встроенные webview умеют подавлять нативные диалоги — тогда кнопка
 // выглядит «мёртвой», потому что confirm молча возвращает false.
 
+import { Accounts } from "./accounts.js";
 import { API } from "./api.js";
 import { PATHS } from "./config.js";
 import { Session } from "./session.js";
@@ -38,7 +39,9 @@ export const AccountDeletion = {
 
         try {
             await API.deleteAccount();
-            // Аккаунт удалён, старый токен больше не действует.
+            // Аккаунт удалён, старый токен больше не действует. Убираем его
+            // и с этого устройства, остальные сохранённые аккаунты остаются.
+            Accounts.remove(Session.userId());
             Session.logout(PATHS.REGISTER);
         } catch (err) {
             UI.toast(err.message);

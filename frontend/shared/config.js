@@ -23,7 +23,8 @@ export const CONFIG = {
         QUICK_REACTION: "messenger_quick_reaction",
         NAV_ORDER: "messenger_nav_order",
         WEB_PUSH_ENABLED: "messenger_web_push_enabled",
-        WEB_PUSH_ENDPOINT: "messenger_web_push_endpoint"
+        WEB_PUSH_ENDPOINT: "messenger_web_push_endpoint",
+        ACCOUNTS: "messenger_accounts"
     },
     REACTION_EMOJIS: ["👍", "❤️", "😂", "😮", "😢", "🔥", "👎"],
     DEFAULT_QUICK_REACTION: "❤️"

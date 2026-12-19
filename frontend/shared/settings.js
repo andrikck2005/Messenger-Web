@@ -3,8 +3,9 @@
 // мобильных страницах — достаточно вызвать Settings.init().
 
 import { AccountDeletion } from "./account-deletion.js";
+import { Accounts } from "./accounts.js";
 import { API } from "./api.js";
-import { CONFIG } from "./config.js";
+import { CONFIG, PATHS } from "./config.js";
 import { Design } from "./designs.js";
 import { applyNavOrder, navSection } from "./navigation.js";
 import { Preferences } from "./preferences.js";
@@ -181,6 +182,24 @@ const TEMPLATE = `
                             ${fieldRow("nickname")}
                             ${fieldRow("bio")}
                             ${fieldRow("birth_date")}
+                        </div>
+
+                        <div class="settings-card settings-accounts-card">
+                            <div class="settings-card-head">
+                                <div>
+                                    <div class="settings-card-title">Мои аккаунты</div>
+                                    <p class="settings-card-hint">
+                                        Аккаунты, в которые вы входили на этом устройстве.
+                                        Переключение мгновенное — пароль не нужен.
+                                    </p>
+                                </div>
+                            </div>
+                            <div id="settings-accounts-list" class="settings-accounts-list"></div>
+                            <div class="settings-actions-row">
+                                <button type="button" id="settings-accounts-add" class="settings-btn-primary">
+                                    Добавить аккаунт
+                                </button>
+                            </div>
                         </div>
                     </section>
 
@@ -443,6 +462,18 @@ export const Settings = {
         document.getElementById("settings-push-enable").onclick = () => this.enablePush();
         document.getElementById("settings-push-disable").onclick = () => this.disablePush();
 
+        this.accountsList = document.getElementById("settings-accounts-list");
+        this.accountsList.addEventListener("click", (event) => {
+            const remove = event.target.closest("[data-account-remove]");
+            if (remove) {
+                this.removeAccount(Number(remove.dataset.accountRemove));
+                return;
+            }
+            const switchButton = event.target.closest("[data-account-id]");
+            if (switchButton) this.switchAccount(Number(switchButton.dataset.accountId));
+        });
+        document.getElementById("settings-accounts-add").onclick = () => this.addAccount();
+
         this.navOrderList = document.getElementById("settings-nav-order");
         this.navOrderList.addEventListener("click", (event) => {
             const button = event.target.closest("[data-nav-move]");
@@ -491,6 +522,7 @@ export const Settings = {
         this.renderScale();
         this.renderCustomization();
         this.renderPush();
+        this.renderAccounts();
         this.closeEditors();
         UI.hideError("settings-profile-error");
         UI.hideError("settings-wallpaper-error");
@@ -534,9 +566,111 @@ export const Settings = {
             Session.setIdentity(me.username, me.nickname);
             Session.setAvatar(me.avatar_url);
             this.renderProfile(me);
+            // В реестре могли остаться старые имя или аватар — обновляем список.
+            this.renderAccounts();
         } catch (err) {
             UI.showError("settings-profile-error", err.message);
         }
+    },
+
+    renderAccounts() {
+        const list = this.accountsList;
+        if (!list) return;
+        list.textContent = "";
+
+        const accounts = Accounts.list();
+        const activeId = Accounts.activeId();
+
+        if (!accounts.length) {
+            list.appendChild(UI.el(
+                "p",
+                "settings-card-hint settings-accounts-empty",
+                "Пока нет сохранённых аккаунтов."
+            ));
+            return;
+        }
+
+        for (const account of accounts) {
+            const active = account.user_id === activeId;
+            const expired = !active && Accounts.isExpired(account);
+            const displayName = account.nickname || account.username || "Без имени";
+            const username = String(account.username || "").replace(/^@/, "");
+
+            const row = UI.el("div", "settings-account");
+            const main = UI.el("button", "settings-account-main");
+            main.type = "button";
+            main.dataset.accountId = String(account.user_id);
+            if (active) {
+                main.classList.add("is-active");
+                main.setAttribute("aria-current", "true");
+            }
+
+            const avatar = UI.avatar(displayName, account.avatar_url, "avatar settings-account-avatar");
+            const info = UI.el("span", "settings-account-info");
+            info.appendChild(UI.el("span", "settings-account-name", displayName));
+            if (username) {
+                info.appendChild(UI.el("span", "settings-account-username", `@${username}`));
+            }
+            main.append(avatar, info);
+
+            if (active) {
+                main.appendChild(UI.el("span", "settings-account-badge", "Активный"));
+            } else if (expired) {
+                main.appendChild(UI.el("span", "settings-account-badge expired", "Истекла"));
+            } else {
+                const arrow = UI.el("span", "settings-account-arrow", "›");
+                arrow.setAttribute("aria-hidden", "true");
+                main.appendChild(arrow);
+            }
+            row.appendChild(main);
+
+            if (!active) {
+                const remove = UI.el("button", "settings-account-remove", "✕");
+                remove.type = "button";
+                remove.dataset.accountRemove = String(account.user_id);
+                remove.title = "Убрать с устройства";
+                remove.setAttribute(
+                    "aria-label",
+                    `Убрать аккаунт ${displayName} с устройства`
+                );
+                row.appendChild(remove);
+            }
+
+            list.appendChild(row);
+        }
+    },
+
+    switchAccount(userId) {
+        if (!userId || userId === Accounts.activeId()) return;
+        const account = Accounts.get(userId);
+        if (!account) return;
+
+        if (Accounts.isExpired(account)) {
+            UI.toast("Сессия истекла — войдите заново");
+            const username = String(account.username || "").replace(/^@/, "");
+            const query = username ? `?user=${encodeURIComponent(username)}` : "";
+            window.location.href = `${PATHS.LOGIN}${query}`;
+            return;
+        }
+
+        if (!Accounts.activate(userId)) {
+            UI.toast("Не удалось переключить аккаунт");
+            return;
+        }
+        // Перезагрузка пересоздаёт WebSocket, присутствие и push уже под
+        // новым токеном — так переключение остаётся мгновенным и надёжным.
+        window.location.replace(Session.homePath());
+    },
+
+    removeAccount(userId) {
+        if (!userId || userId === Accounts.activeId()) return;
+        if (!Accounts.remove(userId)) return;
+        this.renderAccounts();
+        UI.toast("Аккаунт убран с устройства");
+    },
+
+    addAccount() {
+        window.location.href = `${PATHS.LOGIN}?add=1`;
     },
 
     renderProfile(me) {

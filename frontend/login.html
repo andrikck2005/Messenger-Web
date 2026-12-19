@@ -15,9 +15,17 @@
 </head>
 <body>
     <div class="auth-container">
+        <button id="auth-back" type="button" class="auth-back hidden">← Вернуться в Messenger</button>
         <img class="auth-logo" src="/icons/icon-192.png" width="84" height="84"
              alt="Messenger">
-        <h1 class="auth-title">Messenger</h1>
+        <h1 id="auth-title" class="auth-title">Messenger</h1>
+
+        <p id="auth-notice" class="auth-notice hidden"></p>
+
+        <div id="auth-accounts" class="auth-accounts hidden">
+            <div id="auth-accounts-title" class="auth-accounts-title">Сохранённые аккаунты</div>
+            <div id="auth-accounts-list" class="auth-accounts-list"></div>
+        </div>
 
         <div class="auth-tabs">
             <button id="tab-login" class="tab active">Вход</button>

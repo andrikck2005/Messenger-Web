@@ -1,5 +1,6 @@
 // Сессия: токен, данные пользователя и переходы между экранами.
 
+import { Accounts } from "./accounts.js";
 import { CONFIG, PATHS } from "./config.js";
 
 export const Session = {
@@ -41,6 +42,9 @@ export const Session = {
     },
 
     save(data) {
+        // Сначала запоминаем аккаунт в реестре устройства: так к нему можно
+        // вернуться из «Моих аккаунтов» без пароля.
+        Accounts.remember(data);
         localStorage.setItem(CONFIG.STORAGE.TOKEN, data.access_token);
         localStorage.setItem(CONFIG.STORAGE.USER_ID, data.user_id);
         localStorage.setItem(CONFIG.STORAGE.USERNAME, data.username || "");
@@ -54,10 +58,12 @@ export const Session = {
     setIdentity(username, nickname) {
         localStorage.setItem(CONFIG.STORAGE.USERNAME, username || "");
         localStorage.setItem(CONFIG.STORAGE.NICKNAME, nickname || "");
+        Accounts.updateActiveIdentity(username, nickname);
     },
 
     setAvatar(avatarUrl) {
         localStorage.setItem(CONFIG.STORAGE.AVATAR, avatarUrl || "");
+        Accounts.updateActiveAvatar(avatarUrl);
     },
 
     setTheme(theme) {
@@ -83,14 +89,34 @@ export const Session = {
         }
         localStorage.removeItem(CONFIG.STORAGE.WEB_PUSH_ENDPOINT);
 
-        // Удаляем только данные сессии. Тема, обои и масштаб — настройки
-        // браузера, они должны переживать выход из аккаунта.
+        // Выход снимает только активную сессию: запись аккаунта остаётся
+        // в реестре, чтобы вернуться в него одним нажатием с экрана входа.
+        this.clearActive();
+        window.location.replace(redirectTo);
+    },
+
+    // Токен протух (сервер ответил 401): убираем из реестра только этот
+    // аккаунт, остальные сохранённые аккаунты не трогаем.
+    expire(failedToken = this.token()) {
+        // Пока запрос летел, пользователь мог переключить аккаунт —
+        // запоздавший 401 от прежнего токена игнорируем.
+        if (!failedToken || this.token() !== failedToken) return;
+
+        const userId = this.userId();
+        if (userId) Accounts.remove(userId);
+        localStorage.removeItem(CONFIG.STORAGE.WEB_PUSH_ENDPOINT);
+        this.clearActive();
+        window.location.replace(`${PATHS.LOGIN}?expired=1`);
+    },
+
+    // Удаляем только данные активной сессии. Тема, обои, масштаб и реестр
+    // аккаунтов — настройки браузера, они переживают выход.
+    clearActive() {
         localStorage.removeItem(CONFIG.STORAGE.TOKEN);
         localStorage.removeItem(CONFIG.STORAGE.USER_ID);
         localStorage.removeItem(CONFIG.STORAGE.USERNAME);
         localStorage.removeItem(CONFIG.STORAGE.NICKNAME);
         localStorage.removeItem(CONFIG.STORAGE.AVATAR);
-        window.location.replace(redirectTo);
     },
 
     requireAuth() {

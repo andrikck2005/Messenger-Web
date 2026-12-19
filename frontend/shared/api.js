@@ -22,13 +22,16 @@ function localizeErrorMessage(message) {
 
 export const API = {
     async request(url, options = {}) {
+        // auth: false — запрос без токена (вход и регистрация): чужой 401
+        // не должен трогать активную сессию.
+        const { auth = true, ...fetchOptions } = options;
         const headers = {};
         // FormData: Content-Type с boundary браузер выставляет сам, вручную
         // его задавать нельзя — иначе сервер не разберёт multipart.
-        if (!(options.body instanceof FormData)) {
+        if (!(fetchOptions.body instanceof FormData)) {
             headers["Content-Type"] = "application/json";
         }
-        const token = Session.token();
+        const token = auth ? Session.token() : null;
         if (token) headers["Authorization"] = `Bearer ${token}`;
 
         const response = await fetch(CONFIG.API_BASE + url, {
@@ -37,12 +40,13 @@ export const API = {
             // числом непрочитанных.
             cache: "no-store",
             headers,
-            ...options,
+            ...fetchOptions,
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) {
-            // Токен протух — возвращаем на экран входа
-            if (response.status === 401) Session.logout();
+            // Токен протух — убираем только этот аккаунт и возвращаем на вход.
+            // Ответ 401 на запрос без токена (неверный пароль) — обычная ошибка.
+            if (response.status === 401 && token) Session.expire(token);
             throw new Error(localizeErrorMessage(data.detail || `HTTP ${response.status}`));
         }
         return data;
@@ -51,6 +55,7 @@ export const API = {
     register(username, password) {
         return this.request("/api/register", {
             method: "POST",
+            auth: false,
             body: JSON.stringify({ username, password })
         });
     },
@@ -58,6 +63,7 @@ export const API = {
     login(username, password) {
         return this.request("/api/login", {
             method: "POST",
+            auth: false,
             body: JSON.stringify({ username, password })
         });
     },
