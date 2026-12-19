@@ -589,6 +589,18 @@
     margin-top: 12px;
 }
 
+.m-drawer-primary {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.m-drawer-divider {
+    height: 1px;
+    margin: 4px;
+    background: var(--bg-active);
+}
+
 .m-menu-item {
     display: flex;
     align-items: center;
@@ -604,6 +616,11 @@
 }
 
 .m-menu-item:active {
+    background: var(--bg-hover);
+    color: var(--text-strong);
+}
+
+.m-menu-item.active {
     background: var(--bg-hover);
     color: var(--text-strong);
 }

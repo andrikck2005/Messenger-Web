@@ -371,24 +371,28 @@ function createImageView(url, className, alt = "Изображение") {
 // случаях. Клик не должен всплывать до пузыря и открывать меню сообщения.
 function createSenderLabel(msg, options) {
     const nickname = msg.sender_nickname || "Пользователь";
+    let label;
     if (!options.senderClickable) {
-        return UI.el("div", options.classes.sender, nickname);
+        label = UI.el("div", options.classes.sender, nickname);
+    } else {
+        const button = UI.el("button", options.classes.sender + " message-sender-link", nickname);
+        button.type = "button";
+        button.title = "Открыть профиль";
+        button.setAttribute("aria-label", `Открыть профиль ${nickname}`);
+        button.addEventListener("click", (event) => {
+            event.stopPropagation();
+            document.dispatchEvent(new CustomEvent("messenger:open-sender", {
+                detail: {
+                    user_id: msg.sender_id,
+                    nickname
+                }
+            }));
+        });
+        label = button;
     }
-
-    const button = UI.el("button", options.classes.sender + " message-sender-link", nickname);
-    button.type = "button";
-    button.title = "Открыть профиль";
-    button.setAttribute("aria-label", `Открыть профиль ${nickname}`);
-    button.addEventListener("click", (event) => {
-        event.stopPropagation();
-        document.dispatchEvent(new CustomEvent("messenger:open-sender", {
-            detail: {
-                user_id: msg.sender_id,
-                nickname
-            }
-        }));
-    });
-    return button;
+    label.dataset.senderLabel = "1";
+    if (options.groupSenderLabels) label.dataset.senderGroup = "1";
+    return label;
 }
 
 export function renderMessage(msg, options) {
@@ -414,9 +418,14 @@ export function renderMessage(msg, options) {
 
     if (msg.is_deleted) {
         // Заглушка: автор и время остаются, содержимое недоступно
-        bubble.appendChild(
-            UI.el("div", "message-author", msg.sender_nickname || "Пользователь")
+        const author = UI.el(
+            "div",
+            "message-author",
+            msg.sender_nickname || "Пользователь"
         );
+        author.dataset.senderLabel = "1";
+        if (options.groupSenderLabels) author.dataset.senderGroup = "1";
+        bubble.appendChild(author);
         bubble.appendChild(
             UI.el("div", "message-deleted-text", "Сообщение удалено")
         );
@@ -573,6 +582,33 @@ export function renderMessage(msg, options) {
     return row;
 }
 
+// В групповом чате ник показывается только над первым сообщением в серии
+// подряд идущих сообщений одного отправителя. Пометка data-sender-group есть
+// только у подписей группы: в канале название повторяется у каждого поста,
+// а в личном чате и «Избранном» подписи не сворачиваются.
+export function refreshSenderLabels(box) {
+    if (!box) return;
+    let prevSenderId = null;
+    for (const row of box.querySelectorAll("[data-msg-id], [data-pending-id]")) {
+        const rawSenderId = row.dataset.senderId;
+        // Без надёжного id не скрываем ник: иначе сообщения разных людей
+        // с пустым или нулевым sender_id выглядели бы серией одного автора.
+        const senderId = rawSenderId
+            && rawSenderId !== "0"
+            && rawSenderId !== "undefined"
+            && rawSenderId !== "null"
+            ? rawSenderId
+            : null;
+        const label = row.querySelector("[data-sender-label]");
+        if (label) {
+            const sameSender = Boolean(senderId) && senderId === prevSenderId;
+            const collapsed = label.dataset.senderGroup === "1" && sameSender;
+            label.classList.toggle("hidden", collapsed);
+        }
+        prevSenderId = senderId;
+    }
+}
+
 // Единственное место, где сообщение попадает в ленту. Ответ на отправку и
 // событие из сокета несут одно и то же сообщение, и какой из них придёт
 // первым — неизвестно, поэтому сверяемся по id и второй раз не добавляем.
@@ -583,9 +619,10 @@ export function appendMessage(box, msg, options) {
     const pending = findPendingRow(box, msg);
     if (pending) {
         pending.replaceWith(renderMessage(msg, options));
-        return true;
+    } else {
+        box.appendChild(renderMessage(msg, options));
     }
-    box.appendChild(renderMessage(msg, options));
+    refreshSenderLabels(box);
     return true;
 }
 
@@ -652,6 +689,7 @@ export async function sendWithPreview(box, draft, options, send) {
     row.dataset.pendingText = draft.text;
     row.classList.add("pending");
     box.appendChild(row);
+    refreshSenderLabels(box);
     UI.scrollToBottom(box);
 
     try {
@@ -664,10 +702,12 @@ export async function sendWithPreview(box, draft, options, send) {
             } else {
                 row.replaceWith(renderMessage(msg, options));
             }
+            refreshSenderLabels(box);
         }
         return msg;
     } catch (err) {
         row.remove();
+        refreshSenderLabels(box);
         throw err;
     }
 }
@@ -697,6 +737,7 @@ export function updateMessageRow(box, msg, options) {
     stopVoiceIn(row);
     stopVideoIn(row);
     row.replaceWith(renderMessage(nextMsg, options));
+    refreshSenderLabels(box);
     return true;
 }
 
@@ -731,6 +772,7 @@ export function removeMessageRow(box, messageId) {
     if (!row) return false;
     stopVoiceIn(row);
     row.remove();
+    refreshSenderLabels(box);
     return true;
 }
 
@@ -791,6 +833,7 @@ async function loadOlderMessages(box) {
         }
         const previousHeight = box.scrollHeight;
         box.insertBefore(fragment, box.firstChild);
+        refreshSenderLabels(box);
         // Компенсируем выросшую высоту: видимая часть ленты остаётся на месте.
         box.scrollTop += box.scrollHeight - previousHeight;
     } catch (err) {
@@ -831,6 +874,7 @@ export async function loadMessageHistory(box, chatId, options) {
         for (const msg of items) {
             box.appendChild(renderMessage(msg, options));
         }
+        refreshSenderLabels(box);
         // Полная страница — значит, выше могут быть ещё сообщения.
         state.hasMore = items.length === HISTORY_PAGE_SIZE;
         UI.scrollToBottom(box);

@@ -514,6 +514,82 @@
     gap: 8px;
 }
 
+/* ---------- Кастомизация ---------- */
+
+.settings-nav-order {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+
+.settings-nav-order-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    background: var(--bg-input);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+}
+
+.settings-nav-order-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    color: var(--text-soft);
+}
+
+.settings-nav-order-icon svg {
+    width: 20px;
+    height: 20px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.settings-nav-order-label {
+    flex: 1;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.settings-nav-order-actions {
+    display: flex;
+    flex-shrink: 0;
+    gap: 6px;
+}
+
+.settings-nav-move {
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--bg-control);
+    color: var(--text-soft);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    font-size: 15px;
+    line-height: 1;
+}
+
+.settings-nav-move:hover:not(:disabled) {
+    background: var(--bg-control-hover);
+    color: var(--text-strong);
+    border-color: var(--border-hover);
+}
+
+.settings-nav-move:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
 /* ---------- Масштаб ---------- */
 
 .settings-scale-head {
@@ -796,14 +872,12 @@
 
     .settings-nav-item {
         width: auto;
-        flex: 1 1 0;
-        min-width: 0;
-        justify-content: center;
-        padding: 9px 8px;
+        flex: 0 0 auto;
+        justify-content: flex-start;
+        padding: 9px 12px;
         font-size: 13px;
         line-height: 1.2;
-        text-align: center;
-        white-space: normal;
+        white-space: nowrap;
     }
 
     .settings-nav-item svg {
@@ -833,7 +907,7 @@
 
 @media (max-width: 420px) {
     .settings-nav-item {
-        padding: 8px 6px;
+        padding: 8px 10px;
         font-size: 12px;
     }
 

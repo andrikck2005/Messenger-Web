@@ -1,6 +1,7 @@
 // Выдвижное меню слева: «гамбургер» в узкой колонке, затемнение и панель.
 
 import { API } from "../shared/api.js";
+import { applyNavOrder } from "../shared/navigation.js";
 import { Session } from "../shared/session.js";
 import { Settings } from "../shared/settings.js";
 import { UI } from "../shared/ui.js";
@@ -17,6 +18,13 @@ export const Menu = {
 
         this.button.onclick = () => this.open();
         this.backdrop.onclick = () => this.close();
+        applyNavOrder(this.menu);
+
+        const chatsBtn = document.getElementById("menu-chats");
+        if (chatsBtn) {
+            // На десктопе список чатов всегда на экране — пункт лишь закрывает меню
+            chatsBtn.onclick = () => this.close();
+        }
 
         document.getElementById("menu-profile").onclick = () => {
             this.close();
@@ -91,6 +99,7 @@ export const Menu = {
 
         // Ник и аватарка могли смениться, пока меню было закрыто
         this.renderUser();
+        applyNavOrder(this.menu);
 
         this.menu.classList.add("open");
         this.backdrop.classList.add("open");

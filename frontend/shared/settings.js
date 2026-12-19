@@ -6,6 +6,7 @@ import { AccountDeletion } from "./account-deletion.js";
 import { API } from "./api.js";
 import { CONFIG } from "./config.js";
 import { Design } from "./designs.js";
+import { applyNavOrder, navSection } from "./navigation.js";
 import { Preferences } from "./preferences.js";
 import { Session } from "./session.js";
 import { Theme } from "./theme.js";
@@ -113,6 +114,18 @@ const TEMPLATE = `
                             <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 9.7 9.7 0 0 1-3.6-.7L3 21l1.8-4.7a8.1 8.1 0 0 1-1.3-4.5 8.4 8.4 0 0 1 9-8.4 8.4 8.4 0 0 1 8.5 8.1z"></path>
                         </svg>
                         <span>Настройки чатов</span>
+                    </button>
+                    <button type="button" class="settings-nav-item"
+                            id="settings-tab-customization"
+                            data-settings-tab="customization" role="tab"
+                            aria-selected="false" aria-controls="settings-panel-customization">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M4 6h8M16 6h4M4 12h4M12 12h8M4 18h10M18 18h2"></path>
+                            <circle cx="14" cy="6" r="2"></circle>
+                            <circle cx="10" cy="12" r="2"></circle>
+                            <circle cx="16" cy="18" r="2"></circle>
+                        </svg>
+                        <span>Кастомизация</span>
                     </button>
                     <button type="button" class="settings-nav-item"
                             data-settings-tab="notifications" role="tab"
@@ -248,6 +261,31 @@ const TEMPLATE = `
                             </div>
                             <input type="file" id="settings-wallpaper-input" accept="image/*" hidden>
                             <p id="settings-wallpaper-error" class="error hidden"></p>
+                        </div>
+                    </section>
+
+                    <section id="settings-panel-customization" class="settings-panel hidden"
+                             data-settings-panel="customization" role="tabpanel"
+                             aria-labelledby="settings-tab-customization">
+                        <h3 class="settings-panel-title">Кастомизация</h3>
+
+                        <div class="settings-card">
+                            <div class="settings-card-head">
+                                <div>
+                                    <div class="settings-card-title">Панель навигации</div>
+                                    <p class="settings-card-hint">
+                                        Меняйте порядок кнопок «Контакты», «Чаты» и «Настройки».
+                                        Порядок сохраняется в браузере и сразу применяется к меню.
+                                    </p>
+                                </div>
+                            </div>
+                            <div id="settings-nav-order" class="settings-nav-order"></div>
+                            <div class="settings-actions-row">
+                                <button type="button" id="settings-nav-reset"
+                                        class="settings-btn-ghost">
+                                    Сбросить порядок
+                                </button>
+                            </div>
                         </div>
                     </section>
 
@@ -405,6 +443,21 @@ export const Settings = {
         document.getElementById("settings-push-enable").onclick = () => this.enablePush();
         document.getElementById("settings-push-disable").onclick = () => this.disablePush();
 
+        this.navOrderList = document.getElementById("settings-nav-order");
+        this.navOrderList.addEventListener("click", (event) => {
+            const button = event.target.closest("[data-nav-move]");
+            if (!button) return;
+            this.moveNavItem(
+                button.dataset.navId,
+                button.dataset.navMove === "up" ? -1 : 1
+            );
+        });
+        document.getElementById("settings-nav-reset").onclick = () => {
+            Preferences.setNavOrder(Preferences.DEFAULT_NAV_ORDER);
+            applyNavOrder(document);
+            this.renderCustomization();
+        };
+
         this.scaleInput.addEventListener("input", () => {
             const value = Preferences.applyScale(this.scaleInput.value);
             this.scaleValue.textContent = `${value}%`;
@@ -436,6 +489,7 @@ export const Settings = {
         this.renderDesign();
         this.renderChatSettings();
         this.renderScale();
+        this.renderCustomization();
         this.renderPush();
         this.closeEditors();
         UI.hideError("settings-profile-error");
@@ -943,5 +997,64 @@ export const Settings = {
         const value = Preferences.scale();
         this.scaleInput.value = String(value);
         this.scaleValue.textContent = `${value}%`;
+    },
+
+    renderCustomization() {
+        const list = this.navOrderList;
+        if (!list) return;
+        const order = Preferences.navOrder();
+        list.innerHTML = order.map((id, index) => {
+            const section = navSection(id);
+            if (!section) return "";
+            const upDisabled = index === 0 ? " disabled" : "";
+            const downDisabled = index === order.length - 1 ? " disabled" : "";
+            return `
+                <div class="settings-nav-order-item" data-nav-order-item="${section.id}">
+                    <span class="settings-nav-order-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">${section.icon}</svg>
+                    </span>
+                    <span class="settings-nav-order-label">${section.label}</span>
+                    <div class="settings-nav-order-actions">
+                        <button type="button" class="settings-nav-move"
+                                data-nav-move="up" data-nav-id="${section.id}"
+                                title="Переместить выше"
+                                aria-label="Переместить «${section.label}» выше"${upDisabled}>↑</button>
+                        <button type="button" class="settings-nav-move"
+                                data-nav-move="down" data-nav-id="${section.id}"
+                                title="Переместить ниже"
+                                aria-label="Переместить «${section.label}» ниже"${downDisabled}>↓</button>
+                    </div>
+                </div>`;
+        }).join("");
+
+        const reset = document.getElementById("settings-nav-reset");
+        if (reset) {
+            const isDefault = order.join(",") === Preferences.DEFAULT_NAV_ORDER.join(",");
+            reset.classList.toggle("hidden", isDefault);
+        }
+    },
+
+    moveNavItem(id, direction) {
+        const order = Preferences.navOrder();
+        const from = order.indexOf(id);
+        const to = from + direction;
+        if (from < 0 || to < 0 || to >= order.length) return;
+
+        [order[from], order[to]] = [order[to], order[from]];
+        Preferences.setNavOrder(order);
+        applyNavOrder(document);
+        this.renderCustomization();
+
+        // После перерисовки возвращаем фокус на кнопку этого же пункта
+        const list = this.navOrderList;
+        if (!list) return;
+        const same = list.querySelector(
+            `[data-nav-id="${id}"][data-nav-move="${direction < 0 ? "up" : "down"}"]`
+        );
+        const fallback = list.querySelector(
+            `[data-nav-id="${id}"][data-nav-move="${direction < 0 ? "down" : "up"}"]`
+        );
+        const target = same && !same.disabled ? same : fallback;
+        if (target) target.focus();
     }
 };

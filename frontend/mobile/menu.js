@@ -2,6 +2,8 @@
 // слева. Разделы те же, что в десктопном меню, — профиль и контакты.
 
 import { API } from "../shared/api.js";
+import { PATHS } from "../shared/config.js";
+import { applyNavOrder } from "../shared/navigation.js";
 import { Session } from "../shared/session.js";
 import { Settings } from "../shared/settings.js";
 import { UI } from "../shared/ui.js";
@@ -18,6 +20,19 @@ export const Menu = {
 
         this.button.onclick = () => this.open();
         this.backdrop.onclick = () => this.close();
+        applyNavOrder(this.menu);
+
+        const chatsBtn = document.getElementById("menu-chats");
+        if (chatsBtn) {
+            chatsBtn.onclick = () => {
+                this.close();
+                // Обычно меню открыто на странице списка чатов; если оно
+                // появится на другой странице — переходим к списку.
+                if (!document.getElementById("chat-list")) {
+                    window.location.href = PATHS.MOBILE_CHATS;
+                }
+            };
+        }
 
         document.getElementById("menu-profile").onclick = () => {
             this.close();
@@ -92,6 +107,7 @@ export const Menu = {
 
         // Ник и аватарка могли смениться, пока меню было закрыто
         this.renderUser();
+        applyNavOrder(this.menu);
 
         this.menu.classList.add("open");
         this.backdrop.classList.add("open");

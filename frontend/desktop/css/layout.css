@@ -125,6 +125,18 @@
     margin-top: 12px;
 }
 
+.side-menu-primary {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.side-menu-divider {
+    height: 1px;
+    margin: 4px;
+    background: var(--bg-active);
+}
+
 .menu-item {
     display: flex;
     align-items: center;
@@ -139,6 +151,11 @@
 }
 
 .menu-item:hover {
+    background: var(--bg-hover);
+    color: var(--text-strong);
+}
+
+.menu-item.active {
     background: var(--bg-hover);
     color: var(--text-strong);
 }

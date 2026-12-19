@@ -7,6 +7,7 @@ import { CONFIG } from "./config.js";
 import {
     appendMessage,
     messageMediaUrls,
+    refreshSenderLabels,
     removeMessageRow,
     renderMessage,
     updateMessageReactions,
@@ -133,6 +134,12 @@ export const MessageActions = {
             classes: this.classes,
             showStatus: !this.isChannel && this.getChatId() !== CONFIG.FAVORITES_CHAT_ID,
             showViews: this.isChannel,
+            // Подписи автора зависят от типа чата. Держим их здесь, чтобы
+            // перерисовка строки из действий с сообщением не теряла ник.
+            showSender: this.chatType === "group" || this.chatType === "channel",
+            showSenderForMine: this.chatType === "channel",
+            senderClickable: this.chatType === "group",
+            groupSenderLabels: this.chatType === "group",
             canReact: this.canReact(),
             canInspectReactions: this.canInspectReactions(),
             onReactionClick: (msg, emoji) => this.toggleReaction(msg, emoji),
@@ -173,6 +180,7 @@ export const MessageActions = {
             if (!row.__message || row.__message.is_deleted) continue;
             row.replaceWith(renderMessage(row.__message, options));
         }
+        refreshSenderLabels(box);
     },
 
     findMessage(messageId) {
@@ -497,6 +505,7 @@ export const MessageActions = {
             row.__message.is_pinned = false;
             row.replaceWith(renderMessage(row.__message, this.messageOptions()));
         }
+        refreshSenderLabels(box);
     },
 
     onMessagePinned(detail) {

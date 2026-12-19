@@ -186,7 +186,8 @@ export const Chat = {
             // подпись канала ведёт на канал, а не на аккаунт владельца.
             showSender: this.chatType === "group" || this.chatType === "channel",
             showSenderForMine: this.chatType === "channel",
-            senderClickable: this.chatType === "group"
+            senderClickable: this.chatType === "group",
+            groupSenderLabels: this.chatType === "group"
         };
     },
 

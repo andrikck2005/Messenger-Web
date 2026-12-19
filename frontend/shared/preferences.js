@@ -10,16 +10,27 @@ const MIN_SCALE = 100;
 const MAX_SCALE = 250;
 const DEFAULT_SCALE = 100;
 
+// Кнопки панели навигации. Порядок можно менять в «Кастомизации».
+export const NAV_ITEMS = ["contacts", "chats", "settings"];
+
 function clampScale(value) {
     const number = Number(value);
     if (!Number.isFinite(number)) return DEFAULT_SCALE;
     return Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.round(number)));
 }
 
+function validNavOrder(value) {
+    return Array.isArray(value)
+        && value.length === NAV_ITEMS.length
+        && value.every((id) => NAV_ITEMS.includes(id))
+        && NAV_ITEMS.every((id) => value.includes(id));
+}
+
 export const Preferences = {
     MIN_SCALE,
     MAX_SCALE,
     DEFAULT_SCALE,
+    DEFAULT_NAV_ORDER: NAV_ITEMS.slice(),
 
     scale() {
         const raw = localStorage.getItem(CONFIG.STORAGE.SCALE);
@@ -40,6 +51,23 @@ export const Preferences = {
     setQuickReaction(emoji) {
         if (!CONFIG.REACTION_EMOJIS.includes(emoji)) return;
         localStorage.setItem(CONFIG.STORAGE.QUICK_REACTION, emoji);
+    },
+
+    navOrder() {
+        const raw = localStorage.getItem(CONFIG.STORAGE.NAV_ORDER);
+        if (!raw) return NAV_ITEMS.slice();
+        try {
+            const parsed = JSON.parse(raw);
+            if (validNavOrder(parsed)) return parsed.slice();
+        } catch (err) {
+            // Повреждённое значение заменяем порядком по умолчанию.
+        }
+        return NAV_ITEMS.slice();
+    },
+
+    setNavOrder(order) {
+        if (!validNavOrder(order)) return;
+        localStorage.setItem(CONFIG.STORAGE.NAV_ORDER, JSON.stringify(order));
     },
 
     // Коэффициент для пересчёта координат указателя: события мыши приходят

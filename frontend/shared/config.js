@@ -21,6 +21,7 @@ export const CONFIG = {
         DESIGN: "messenger_design",
         DESIGN_OPTIONS: "messenger_design_options",
         QUICK_REACTION: "messenger_quick_reaction",
+        NAV_ORDER: "messenger_nav_order",
         WEB_PUSH_ENABLED: "messenger_web_push_enabled",
         WEB_PUSH_ENDPOINT: "messenger_web_push_endpoint"
     },
