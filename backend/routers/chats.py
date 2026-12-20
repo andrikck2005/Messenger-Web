@@ -7,7 +7,7 @@ import media
 import models
 import schemas
 import services
-from auth import get_current_user
+from auth import get_active_user
 from database import get_db
 
 router = APIRouter(prefix="/api/chats", tags=["chats"])
@@ -51,7 +51,7 @@ def _publish_receipt(
 @router.get("", response_model=schemas.ChatListResponse)
 def get_chats(
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     return services.list_chats(db, current_user)
 
