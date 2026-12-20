@@ -28,6 +28,7 @@ def add_contact(
     return services.add_contact(db, current_user, payload.username)
 
 
+# fmt: off
 @router.get("/blocks")
 def get_blocks(
     db: Session = Depends(get_db),
@@ -82,3 +83,4 @@ def unblock_user(
     )
     db.commit()
     return Response(status_code=204)
+# fmt: on

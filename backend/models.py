@@ -190,6 +190,7 @@ class WebPushSubscription(Base):
 
 class UserBlock(Base):
     """Личная блокировка входящих личных сообщений."""
+
     __tablename__ = "user_blocks"
     blocker_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     blocked_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
