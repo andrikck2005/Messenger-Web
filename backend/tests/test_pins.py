@@ -362,4 +362,9 @@ def test_pin_message_in_favorites(client):
     assert pinned.json()["message"]["id"] == note["id"]
     assert pinned.json()["message"]["chat_id"] == -1
 
-    assert client.delete("/api/chats/-1/pin", headers=auth(alice["access_token"])).status_code == 400
+    unpinned = client.delete(
+        f"/api/messages/{note['id']}/pin",
+        headers=auth(alice["access_token"]),
+    )
+    assert unpinned.status_code == 200, unpinned.text
+    assert unpinned.json()["is_pinned"] is False
