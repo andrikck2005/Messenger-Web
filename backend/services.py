@@ -1794,6 +1794,10 @@ def _reply_snapshot(
         preview = "📹 Видеосообщение"
     elif getattr(target, "audio_url", None):
         preview = "🎤 Голосовое сообщение"
+    elif getattr(target, "music_url", None):
+        preview = f"🎵 {getattr(target, 'music_name', None) or 'Музыка'}"
+    elif getattr(target, "video_url", None):
+        preview = f"📹 {getattr(target, 'video_name', None) or 'Видео'}"
     elif target.media_url:
         preview = "📷 Изображение"
     else:
