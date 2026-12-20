@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, Column, Date, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import BigInteger, Boolean, Column, Date, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
 
 from database import Base
@@ -112,6 +112,14 @@ class Message(Base):
     # и длительность в секундах (не больше 60).
     video_note_url = Column(Text, nullable=True)
     video_note_duration = Column(Integer, nullable=True)
+    # Обычные аудио- и видеофайлы из галереи/файлов.
+    music_url = Column(Text, nullable=True)
+    music_name = Column(String(255), nullable=True)
+    music_size = Column(BigInteger, nullable=True)
+    video_url = Column(Text, nullable=True)
+    video_name = Column(String(255), nullable=True)
+    video_size = Column(BigInteger, nullable=True)
+    video_thumbnail_url = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     reply_to_id = Column(Integer, ForeignKey("messages.id", ondelete="SET NULL"), nullable=True)
     # Снимок цитаты: оригинал может быть удалён, а историю ответа показываем.
