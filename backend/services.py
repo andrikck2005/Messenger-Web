@@ -1679,7 +1679,8 @@ def _insert_message(
     reply_to_nickname: str | None = None,
     reply_to_text: str | None = None,
     forwarded_from_nickname: str | None = None,
-) -> models.Message:
+ ) -> models.Message:
+    ensure_private_message_allowed(db, user, chat_id)
     urls = [url for url in media_urls or [] if url]
     if not urls and media_url:
         urls = [media_url]
@@ -1769,7 +1770,6 @@ def create_message(
     if not text or not text.strip():
         raise HTTPException(status_code=400, detail="Message text is empty")
 
-    ensure_private_message_allowed(db, user, chat_id)
     channel_title = _require_post_access(db, user, chat_id)
     if channel_title is not None and reply_to_id is not None:
         raise HTTPException(status_code=400, detail="В канале нельзя отвечать на посты")
