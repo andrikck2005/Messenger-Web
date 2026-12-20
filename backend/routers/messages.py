@@ -108,7 +108,7 @@ def send_message(
     payload: schemas.MessageCreate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     result = services.create_message(db, current_user, payload.chat_id, payload.text, payload.reply_to_id)
 
@@ -141,7 +141,7 @@ def send_message(
 def view_message(
     message_id: int,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Отметить просмотр поста канала. Повторный вызов счётчик не увеличивает."""
     return services.view_message(db, current_user, message_id)
@@ -151,7 +151,7 @@ def view_message(
 def get_message_readers(
     message_id: int,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Список пользователей, прочитавших сообщение (только для отправителя)."""
     return services.get_message_readers(db, current_user, message_id)
@@ -163,7 +163,7 @@ def toggle_message_reaction(
     payload: schemas.MessageReactionUpdate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Ставит, заменяет или снимает реакцию текущего пользователя на сообщение."""
     result = services.toggle_message_reaction(db, current_user, message_id, payload.emoji)
@@ -204,7 +204,7 @@ def toggle_message_reaction(
 def get_message_reactions(
     message_id: int,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Список пользователей, поставивших реакции (кроме каналов и «Избранного»)."""
     return services.get_message_reactions(db, current_user, message_id)
@@ -215,7 +215,7 @@ def pin_message(
     message_id: int,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Закрепить сообщение в чате. Новое закрепление снимает предыдущее."""
     result = services.set_message_pinned(db, current_user, message_id, True)
@@ -232,7 +232,7 @@ def unpin_message(
     message_id: int,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     result = services.set_message_pinned(db, current_user, message_id, False)
     background_tasks.add_task(
@@ -252,7 +252,7 @@ async def upload_image(
     caption: str | None = Form(None),
     reply_to_id: int | None = Form(None),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Загрузка одной или нескольких фотографий одним сообщением.
 
@@ -310,7 +310,7 @@ async def upload_voice(
     file: UploadFile | None = File(None),
     reply_to_id: int | None = Form(None),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Голосовое сообщение: файл записи и её длительность в секундах.
 
@@ -372,7 +372,7 @@ async def upload_video_note(
     file: UploadFile | None = File(None),
     reply_to_id: int | None = Form(None),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Видеосообщение-кружок: файл записи и её длительность в секундах.
 
@@ -430,7 +430,7 @@ def forward_messages(
     payload: schemas.MessageForward,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Пересылает выбранные сообщения в один или несколько чатов."""
     results = services.forward_messages(
@@ -465,7 +465,7 @@ def delete_message_batch(
     payload: schemas.MessageBatchDelete,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     results = services.delete_messages(db, current_user, payload.message_ids)
     for item in results:
@@ -483,7 +483,7 @@ async def edit_message(
     request: Request,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Правка текста и/или замена картинки в своём сообщении."""
     content_type = (request.headers.get("content-type") or "").lower()
@@ -548,7 +548,7 @@ def delete_message(
     message_id: int,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     results = services.delete_messages(db, current_user, [message_id])
     item = results[0]

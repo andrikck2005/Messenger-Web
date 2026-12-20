@@ -63,7 +63,7 @@ def register_device(
 def unregister_device(
     payload: schemas.PushDeviceDelete,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Отвязывает токен: пользователь выключил уведомления или вышел."""
     db.query(models.DeviceToken).filter(
@@ -91,7 +91,7 @@ def web_push_key():
 def register_web_push(
     payload: schemas.WebPushSubscriptionCreate,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Привязывает подписку браузера к текущему пользователю."""
     endpoint = payload.endpoint.strip()
@@ -149,7 +149,7 @@ def register_web_push(
 def unregister_web_push(
     payload: schemas.WebPushSubscriptionDelete,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Отвязывает подписку: пользователь выключил уведомления или вышел."""
     db.query(models.WebPushSubscription).filter(
