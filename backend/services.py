@@ -3,6 +3,7 @@
 # fmt: off
 
 
+
 import json
 from datetime import datetime, timezone
 from typing import NamedTuple
@@ -1683,9 +1684,7 @@ def _insert_message(
     reply_to_text: str | None = None,
     forwarded_from_nickname: str | None = None,
 ) -> models.Message:
-    # fmt: off
     ensure_private_message_allowed(db, user, chat_id)
-    # fmt: on
     urls = [url for url in media_urls or [] if url]
     if not urls and media_url:
         urls = [media_url]
@@ -2100,11 +2099,9 @@ def forward_messages(
     ids = _unique_positive_ids(message_ids, "сообщения")
     targets = _unique_positive_ids(chat_ids, "чаты")
 
-    # fmt: off
     # Пересылка тоже создаёт новое сообщение и подчиняется личной блокировке.
     for target in targets:
         ensure_private_message_allowed(db, user, target)
-    # fmt: on
 
     # Для канала это ещё и проверка, что пересылает владелец: подписчик
     # не должен получить право публиковать чужие посты.
