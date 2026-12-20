@@ -2097,6 +2097,10 @@ def forward_messages(
     ids = _unique_positive_ids(message_ids, "сообщения")
     targets = _unique_positive_ids(chat_ids, "чаты")
 
+    # Пересылка тоже создаёт новое сообщение и подчиняется личной блокировке.
+    for target in targets:
+        ensure_private_message_allowed(db, user, target)
+
     # Для канала это ещё и проверка, что пересылает владелец: подписчик
     # не должен получить право публиковать чужие посты.
     target_titles = {target: _require_post_access(db, user, target) for target in targets}
