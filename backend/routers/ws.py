@@ -185,7 +185,13 @@ async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""
             await events.publish(recipients, events.build_presence_event(user_id, True, last_seen))
         try:
             while True:
-                raw = await websocket.receive_text()
+                try:
+                    raw = await asyncio.wait_for(websocket.receive_text(), timeout=30)
+                except asyncio.TimeoutError:
+                    if not await run_in_threadpool(_check_user, db, user_id):
+                        await websocket.close(code=1008)
+                        return
+                    continue
                 try:
                     data = json.loads(raw)
                 except json.JSONDecodeError:

@@ -338,7 +338,13 @@ def _dispatch_push(recipient_ids: list[int], title: str, body: str, payload: dic
     db = SessionLocal()
     try:
         token_rows = (
-            db.query(models.DeviceToken).filter(models.DeviceToken.user_id.in_(recipient_ids)).all()
+            db.query(models.DeviceToken)
+            .join(models.User, models.User.id == models.DeviceToken.user_id)
+            .filter(
+                models.DeviceToken.user_id.in_(recipient_ids),
+                models.User.is_banned.is_(False),
+            )
+            .all()
             if access_token
             else []
         )
@@ -348,7 +354,13 @@ def _dispatch_push(recipient_ids: list[int], title: str, body: str, payload: dic
         # пропускаем, доставка на телефоны продолжает работать.
         if inspect(db.get_bind()).has_table(models.WebPushSubscription.__tablename__):
             web_rows = (
-                db.query(models.WebPushSubscription).filter(models.WebPushSubscription.user_id.in_(recipient_ids)).all()
+                db.query(models.WebPushSubscription)
+                .join(models.User, models.User.id == models.WebPushSubscription.user_id)
+                .filter(
+                    models.WebPushSubscription.user_id.in_(recipient_ids),
+                    models.User.is_banned.is_(False),
+                )
+                .all()
             )
         web_subscriptions = [(row.id, row.endpoint, row.p256dh, row.auth) for row in web_rows]
     finally:
