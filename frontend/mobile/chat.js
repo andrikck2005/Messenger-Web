@@ -96,10 +96,25 @@ export const MobileChat = {
                 }
             });
         }
+        const attachMenu = document.getElementById("attach-menu");
         document.getElementById("attach-btn").onclick = () =>
-            document.getElementById("image-input").click();
+            attachMenu.classList.toggle("hidden");
+        attachMenu.querySelectorAll("[data-attach-kind]").forEach((button) => {
+            button.onclick = () => {
+                attachMenu.classList.add("hidden");
+                const kind = button.dataset.attachKind;
+                document.getElementById(
+                    kind === "image" ? "image-input"
+                        : kind === "video" ? "video-input" : "music-input"
+                ).click();
+            };
+        });
         document.getElementById("image-input").onchange = (e) =>
             this.addImages(e.target);
+        document.getElementById("video-input").onchange = (e) =>
+            this.sendMediaFile(e.target, "video");
+        document.getElementById("music-input").onchange = (e) =>
+            this.sendMediaFile(e.target, "music");
         VoiceRecorder.init({
             canRecord: () =>
                 this.chatId !== null
@@ -796,6 +811,42 @@ export const MobileChat = {
             alert(err.message);
         } finally {
             this.videoSending = false;
+        }
+    },
+
+    // Обычные музыкальные и видеофайлы отправляются отдельным сообщением.
+    async sendMediaFile(input, kind) {
+        const file = input.files?.[0];
+        input.value = "";
+        if (!file) return;
+        if (this.chatId === null) return;
+        if (this.chatType === "channel" && this.chatOwnerId !== Session.userId()) return;
+        if (file.size > 500 * 1024 * 1024) {
+            alert("Файл больше 500 МБ");
+            return;
+        }
+        if (this.mediaSending) return;
+
+        const chatId = this.chatId;
+        const replyToId = MessageActions.replyToId();
+        this.mediaSending = true;
+        try {
+            const msg = kind === "video"
+                ? await API.uploadVideo(chatId, file, replyToId)
+                : await API.uploadMusic(chatId, file, replyToId);
+            if (this.chatId !== chatId) return;
+            MessageActions.clearReply();
+            const box = document.getElementById("messages");
+            const hint = box.querySelector(".empty-hint");
+            if (hint) hint.remove();
+            appendMessage(box, msg, this.messageOptions());
+            this.applyCachedStatuses();
+            UI.scrollToBottom(box);
+            
+        } catch (err) {
+            alert(err.message || "Не удалось отправить файл");
+        } finally {
+            this.mediaSending = false;
         }
     },
 
