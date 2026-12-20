@@ -1315,3 +1315,165 @@
 .m-message-time .message-views {
     margin-left: 6px;
 }
+
+
+/* Полноэкранный экран обсуждения канала на мобильных устройствах. */
+.comments-mobile-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    display: none;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    background: var(--bg-elevated);
+    color: var(--text-strong);
+}
+.comments-mobile-screen.open { display: flex; }
+.comments-mobile-page {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+}
+.comments-mobile-screen .comments-header {
+    flex-shrink: 0;
+    min-height: 58px;
+    gap: 12px;
+    padding: 8px 14px;
+    background: var(--bg-elevated);
+    border-bottom: 1px solid var(--bg-active);
+}
+.comments-mobile-screen .comments-back {
+    flex-shrink: 0;
+    width: 36px;
+    padding: 0;
+    background: transparent;
+    color: var(--accent);
+    font-size: 32px;
+    line-height: 1;
+}
+.comments-mobile-screen .comments-heading { text-align: left; }
+.comments-mobile-screen .comments-title { font-size: 17px; }
+.comments-mobile-screen .comments-subtitle {
+    margin-top: 2px;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+.comments-mobile-screen .comments-post {
+    flex-shrink: 0;
+    margin: 12px 12px 0;
+    padding: 12px;
+    border: 1px solid var(--bg-active);
+    border-radius: 14px;
+    background: var(--bg-input);
+}
+.comments-mobile-screen .comments-post-label {
+    margin-bottom: 7px;
+    color: var(--text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+.comments-mobile-screen .comments-post-text {
+    color: var(--text-strong);
+    font-size: 15px;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.comments-mobile-screen .comments-post-media {
+    margin-top: 7px;
+    color: var(--text-muted);
+    font-size: 12px;
+}
+.comments-mobile-screen .comments-list {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 14px 12px;
+    -webkit-overflow-scrolling: touch;
+}
+.comments-mobile-screen .comments-state {
+    padding: 28px 12px;
+    color: var(--text-muted);
+    text-align: center;
+}
+.comments-mobile-screen .comments-item {
+    display: flex;
+    gap: 10px;
+    padding: 10px 2px;
+    border-bottom: 1px solid var(--bg-input);
+}
+.comments-mobile-screen .comments-avatar {
+    flex-shrink: 0;
+    width: 36px;
+    height: 36px;
+}
+.comments-mobile-screen .comments-item-body { min-width: 0; flex: 1; }
+.comments-mobile-screen .comments-item-head {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-bottom: 4px;
+}
+.comments-mobile-screen .comments-item-name {
+    color: var(--text-strong);
+    font-size: 13px;
+    font-weight: 600;
+}
+.comments-mobile-screen .comments-item-time {
+    color: var(--text-muted);
+    font-size: 10px;
+}
+.comments-mobile-screen .comments-item-text {
+    color: var(--text-strong);
+    font-size: 14px;
+    line-height: 1.4;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+.comments-mobile-screen .comments-error {
+    flex-shrink: 0;
+    padding: 6px 12px;
+    color: var(--danger, #e05b5b);
+    font-size: 12px;
+}
+.comments-mobile-screen .comments-form {
+    flex-shrink: 0;
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    padding: 9px 12px;
+    padding-bottom: calc(9px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--bg-active);
+    background: var(--bg-elevated);
+}
+.comments-mobile-screen .comments-input {
+    flex: 1;
+    min-width: 0;
+    max-height: 9em;
+    resize: none;
+    padding: 10px 15px;
+    border: 1px solid var(--bg-active);
+    border-radius: 20px;
+    background: var(--bg-input);
+    color: var(--text-strong);
+    font: inherit;
+    font-size: 15px;
+}
+.comments-mobile-screen .comments-send {
+    flex-shrink: 0;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #fff;
+    font-size: 18px;
+}
+.comments-mobile-screen .comments-send:disabled { opacity: .55; }
