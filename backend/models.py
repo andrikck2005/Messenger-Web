@@ -153,6 +153,18 @@ class MessageReaction(Base):
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
 
 
+class MessageComment(Base):
+    """Текстовый комментарий пользователя к публикации канала."""
+
+    __tablename__ = "message_comments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    message_id = Column(Integer, ForeignKey("messages.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    text = Column(Text, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
 class Contact(Base):
     __tablename__ = "contacts"
     user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)

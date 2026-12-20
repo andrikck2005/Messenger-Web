@@ -137,6 +137,25 @@ def send_message(
     return result
 
 
+@router.get("/{message_id}/comments", response_model=schemas.MessageCommentsResponse)
+def get_message_comments(
+    message_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_active_user),
+):
+    return services.list_message_comments(db, current_user, message_id)
+
+
+@router.post("/{message_id}/comments", response_model=schemas.MessageCommentResponse)
+def add_message_comment(
+    message_id: int,
+    payload: schemas.MessageCommentCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_active_user),
+):
+    return services.create_message_comment(db, current_user, message_id, payload.text)
+
+
 @router.post("/{message_id}/view", response_model=schemas.MessageViewResponse)
 def view_message(
     message_id: int,

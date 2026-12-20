@@ -185,6 +185,26 @@ class MessageCreate(BaseModel):
     reply_to_id: int | None = None
 
 
+class MessageCommentCreate(BaseModel):
+    text: str
+
+
+class MessageCommentResponse(BaseModel):
+    id: int
+    message_id: int
+    user_id: int
+    nickname: str
+    avatar_url: str | None = None
+    text: str
+    created_at: UtcDatetime
+
+
+class MessageCommentsResponse(BaseModel):
+    message_id: int
+    comments: list[MessageCommentResponse]
+    comments_count: int
+
+
 class MessageResponse(BaseModel):
     id: int
     # У «Избранного» клиентский id -1, даже если в базе chat_id = NULL
@@ -220,6 +240,7 @@ class MessageResponse(BaseModel):
     read_by_count: int = 0
     # Число уникальных просмотров поста канала. Для остальных сообщений 0.
     views_count: int = 0
+    comments_count: int = 0
     reactions: list["ReactionSummary"] = []
 
 

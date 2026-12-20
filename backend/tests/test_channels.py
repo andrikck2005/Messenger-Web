@@ -381,3 +381,60 @@ def test_channel_posts_are_published_to_subscribers(client):
         assert event["chat_id"] == channel_id
         assert event["sender_nickname"] == "Онлайн"
         assert event["views_count"] == 1
+
+
+def test_channel_comments_are_public_and_counted_per_post(client):
+    alice = register_and_login(client, "channel_comments_alice")
+    bob = register_and_login(client, "channel_comments_bob")
+    carol = register_and_login(client, "channel_comments_carol")
+
+    channel_id = create_channel(client, alice, "Обсуждения").json()["id"]
+    post = send_post(client, alice, channel_id, "Публикация для обсуждения").json()
+
+    created = client.post(
+        f"/api/messages/{post['id']}/comments",
+        headers=auth(bob["access_token"]),
+        json={"text": "Первый комментарий"},
+    )
+    assert created.status_code == 200, created.text
+    assert created.json()["nickname"] == bob["nickname"]
+    assert created.json()["text"] == "Первый комментарий"
+
+    second = client.post(
+        f"/api/messages/{post['id']}/comments",
+        headers=auth(carol["access_token"]),
+        json={"text": "  Второй комментарий  "},
+    )
+    assert second.status_code == 200
+    assert second.json()["text"] == "Второй комментарий"
+
+    listed = client.get(
+        f"/api/messages/{post['id']}/comments",
+        headers=auth(alice["access_token"]),
+    )
+    assert listed.status_code == 200, listed.text
+    assert listed.json()["comments_count"] == 2
+    assert [item["text"] for item in listed.json()["comments"]] == [
+        "Первый комментарий",
+        "Второй комментарий",
+    ]
+    assert history(client, alice, channel_id)[0]["comments_count"] == 2
+
+    empty = client.post(
+        f"/api/messages/{post['id']}/comments",
+        headers=auth(bob["access_token"]),
+        json={"text": "   "},
+    )
+    assert empty.status_code == 400
+
+    private = client.post(
+        "/api/chats",
+        headers=auth(alice["access_token"]),
+        json={"username": "channel_comments_bob"},
+    ).json()
+    private_post = send_post(client, alice, private["id"], "Личное сообщение").json()
+    invalid = client.get(
+        f"/api/messages/{private_post['id']}/comments",
+        headers=auth(bob["access_token"]),
+    )
+    assert invalid.status_code == 404

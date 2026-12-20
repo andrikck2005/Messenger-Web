@@ -174,6 +174,14 @@ CREATE TABLE message_reactions (
     PRIMARY KEY (message_id, user_id)
 );
 
+CREATE TABLE message_comments (
+    id SERIAL PRIMARY KEY,
+    message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    text TEXT NOT NULL CHECK (char_length(btrim(text)) BETWEEN 1 AND 4000),
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- ====================================================
 -- 5. Контакты
 -- ====================================================
@@ -225,6 +233,8 @@ CREATE INDEX idx_chat_members_hidden
     ON chat_members(user_id) WHERE is_hidden = TRUE;
 CREATE INDEX idx_message_views_user ON message_views(user_id);
 CREATE INDEX idx_message_reactions_user ON message_reactions(user_id);
+CREATE INDEX idx_message_comments_message ON message_comments(message_id, id);
+CREATE INDEX idx_message_comments_user ON message_comments(user_id);
 CREATE INDEX idx_contacts_user ON contacts(user_id);
 CREATE INDEX idx_device_tokens_user ON device_tokens(user_id);
 CREATE INDEX idx_web_push_subscriptions_user ON web_push_subscriptions(user_id);

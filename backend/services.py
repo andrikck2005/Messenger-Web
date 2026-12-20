@@ -1272,6 +1272,7 @@ def serialize_message(
     views_count: int = 0,
     read_by_count: int = 0,
     reactions: list[schemas.ReactionSummary] | None = None,
+    comments_count: int = 0,
 ) -> schemas.MessageResponse:
     # В базе у «Избранного» chat_id = NULL, а клиент работает с -1.
     chat_id = view_chat_id if view_chat_id is not None else msg.chat_id
@@ -1303,6 +1304,7 @@ def serialize_message(
         status=status,
         read_by_count=0 if deleted else read_by_count,
         views_count=views_count,
+        comments_count=comments_count,
         reactions=[] if deleted else list(reactions or []),
     )
 
@@ -1332,6 +1334,96 @@ def _view_counts(db: Session, message_ids: list[int]) -> dict[int, int]:
         .all()
     )
     return dict(rows)
+
+
+def _comment_counts(db: Session, message_ids: list[int]) -> dict[int, int]:
+    if not message_ids:
+        return {}
+    rows = (
+        db.query(models.MessageComment.message_id, func.count(models.MessageComment.id))
+        .filter(models.MessageComment.message_id.in_(message_ids))
+        .group_by(models.MessageComment.message_id)
+        .all()
+    )
+    return dict(rows)
+
+
+def _channel_post_for_comments(db: Session, message_id: int) -> models.Message:
+    post = (
+        db.query(models.Message)
+        .join(models.Chat, models.Chat.id == models.Message.chat_id)
+        .filter(
+            models.Message.id == message_id,
+            models.Chat.type == "channel",
+            models.Message.is_deleted.isnot(True),
+        )
+        .first()
+    )
+    if post is None:
+        raise HTTPException(status_code=404, detail="Публикация канала не найдена")
+    return post
+
+
+def list_message_comments(
+    db: Session,
+    user: models.User,
+    message_id: int,
+) -> schemas.MessageCommentsResponse:
+    _channel_post_for_comments(db, message_id)
+    rows = (
+        db.query(models.MessageComment, models.User.nickname, models.User.avatar_url)
+        .join(models.User, models.User.id == models.MessageComment.user_id)
+        .filter(models.MessageComment.message_id == message_id)
+        .order_by(models.MessageComment.id.asc())
+        .limit(500)
+        .all()
+    )
+    count = db.query(func.count(models.MessageComment.id)).filter(
+        models.MessageComment.message_id == message_id
+    ).scalar() or 0
+    return schemas.MessageCommentsResponse(
+        message_id=message_id,
+        comments=[
+            schemas.MessageCommentResponse(
+                id=comment.id,
+                message_id=comment.message_id,
+                user_id=comment.user_id,
+                nickname=nickname or "Удалённый пользователь",
+                avatar_url=avatar_url,
+                text=comment.text,
+                created_at=comment.created_at,
+            )
+            for comment, nickname, avatar_url in rows
+        ],
+        comments_count=count,
+    )
+
+
+def create_message_comment(
+    db: Session,
+    user: models.User,
+    message_id: int,
+    text: str,
+) -> schemas.MessageCommentResponse:
+    cleaned = (text or "").strip()
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="Комментарий не может быть пустым")
+    if len(cleaned) > 4000:
+        raise HTTPException(status_code=400, detail="Комментарий не должен превышать 4000 символов")
+    _channel_post_for_comments(db, message_id)
+    comment = models.MessageComment(message_id=message_id, user_id=user.id, text=cleaned)
+    db.add(comment)
+    db.commit()
+    db.refresh(comment)
+    return schemas.MessageCommentResponse(
+        id=comment.id,
+        message_id=message_id,
+        user_id=user.id,
+        nickname=user.nickname,
+        avatar_url=user.avatar_url,
+        text=comment.text,
+        created_at=comment.created_at,
+    )
 
 
 def record_message_views(
@@ -1468,6 +1560,7 @@ def _serialize_for_user(
         views_count=views_count,
         read_by_count=read_by_count,
         reactions=reactions,
+        comments_count=_comment_counts(db, [msg.id]).get(msg.id, 0) if channel_title is not None else 0,
     )
 
 
@@ -1508,6 +1601,7 @@ def list_messages(
         visible_ids = [msg.id for msg, _nickname in rows if not msg.is_deleted]
         record_message_views(db, user, visible_ids)
         counts = _view_counts(db, visible_ids)
+        comments_counts = _comment_counts(db, visible_ids)
         reactions_map = _message_reactions_map(db, visible_ids, user.id)
         return [
             serialize_message(
@@ -1516,6 +1610,7 @@ def list_messages(
                 "sent",
                 view_chat_id=chat_id,
                 views_count=counts.get(msg.id, 0),
+                comments_count=comments_counts.get(msg.id, 0),
                 reactions=reactions_map.get(msg.id, []),
             )
             for msg, _nickname in rows
