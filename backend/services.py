@@ -1740,6 +1740,7 @@ def _require_post_access(db: Session, user: models.User, chat_id: int) -> str | 
     return None
 
 
+# fmt: off
 def ensure_private_message_allowed(db: Session, user: models.User, chat_id: int) -> None:
     """Запрещает входящие личные сообщения от пользователя, которого заблокировали."""
     chat = db.query(models.Chat).filter(models.Chat.id == chat_id, models.Chat.type == "private").first()
@@ -1759,6 +1760,8 @@ def ensure_private_message_allowed(db: Session, user: models.User, chat_id: int)
             },
         )
 
+
+# fmt: on
 
 def create_message(
     db: Session,

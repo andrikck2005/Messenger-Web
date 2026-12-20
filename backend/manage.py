@@ -3,6 +3,8 @@
 Run from the repository root:
     python backend/manage.py ban "username" "reason"
 """
+# fmt: off
+
 import argparse
 import os
 import sys
@@ -104,3 +106,4 @@ def main():
 
 if __name__ == "__main__":
     raise SystemExit(main())
+# fmt: on
