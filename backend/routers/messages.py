@@ -18,7 +18,7 @@ import models
 import push
 import schemas
 import services
-from auth import get_current_user
+from auth import get_active_user
 from constants import FAVORITES_CHAT_ID
 from database import get_db
 
@@ -97,7 +97,7 @@ def get_messages(
     limit: int = Query(50, ge=1, le=100),
     before_id: int | None = Query(None, ge=1),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """История чата постранично: без before_id — последние сообщения, с ним — более старые."""
     return services.list_messages(db, current_user, chat_id, limit, before_id)

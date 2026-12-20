@@ -660,6 +660,8 @@ def create_or_get_chat(db: Session, user: models.User, username: str) -> schemas
         raise HTTPException(status_code=404, detail="Пользователь с таким username не найден")
     if other.id == user.id:
         raise HTTPException(status_code=400, detail="Нельзя создать чат с самим собой")
+    if db.query(models.UserBlock).filter(models.UserBlock.blocker_id == other.id, models.UserBlock.blocked_id == user.id).first():
+        raise HTTPException(status_code=403, detail={"code": "USER_BLOCKED", "message": "Этот пользователь запретил вам писать ему"})
 
     pair_key = f"{min(user.id, other.id)}:{max(user.id, other.id)}"
     chat = db.query(models.Chat).filter(models.Chat.pair_key == pair_key).first()
@@ -1727,6 +1729,20 @@ def _require_post_access(db: Session, user: models.User, chat_id: int) -> str | 
     return None
 
 
+def ensure_private_message_allowed(db: Session, user: models.User, chat_id: int) -> None:
+    """Запрещает входящие личные сообщения от пользователя, которого заблокировали."""
+    chat = db.query(models.Chat).filter(models.Chat.id == chat_id, models.Chat.type == "private").first()
+    if chat is None:
+        return
+    peer = db.query(models.ChatMember.user_id).filter(
+        models.ChatMember.chat_id == chat_id, models.ChatMember.user_id != user.id
+    ).first()
+    if peer and db.query(models.UserBlock).filter(
+        models.UserBlock.blocker_id == peer[0], models.UserBlock.blocked_id == user.id
+    ).first():
+        raise HTTPException(status_code=403, detail={"code": "USER_BLOCKED", "message": "Получатель запретил вам писать ему"})
+
+
 def create_message(
     db: Session,
     user: models.User,
@@ -1737,6 +1753,7 @@ def create_message(
     if not text or not text.strip():
         raise HTTPException(status_code=400, detail="Message text is empty")
 
+    ensure_private_message_allowed(db, user, chat_id)
     channel_title = _require_post_access(db, user, chat_id)
     if channel_title is not None and reply_to_id is not None:
         raise HTTPException(status_code=400, detail="В канале нельзя отвечать на посты")
