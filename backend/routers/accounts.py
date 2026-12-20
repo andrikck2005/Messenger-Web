@@ -147,7 +147,7 @@ async def upload_wallpaper(
 @router.post("/account/delete")
 def delete_account(
     background_tasks: BackgroundTasks,
-    current_user: models.User = Depends(auth.get_current_user),
+    current_user: models.User = Depends(auth.get_active_user),
     db: Session = Depends(get_db),
 ):
     """Безвозвратное удаление аккаунта.
@@ -174,7 +174,7 @@ def delete_account(
 def get_users(
     q: str = "",
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(auth.get_current_user),
+    current_user: models.User = Depends(auth.get_active_user),
 ):
     # Удалённые пользователи не видны в выдаче.
     query = db.query(models.User).filter(
@@ -197,7 +197,7 @@ def get_users(
 def get_user(
     user_id: int,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(auth.get_current_user),
+    current_user: models.User = Depends(auth.get_active_user),
 ):
     # Информация о любом активном пользователе по id — для панели профиля собеседника.
     # Дата рождения, био и аватарка доступны любому собеседнику в чате.
