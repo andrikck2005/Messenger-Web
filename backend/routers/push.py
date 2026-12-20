@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 import models
 import push
 import schemas
-from auth import get_current_user
+from auth import get_active_user
 from database import get_db
 
 router = APIRouter(prefix="/api/push", tags=["push"])
@@ -20,7 +20,7 @@ MAX_WEB_SUBSCRIPTIONS = 10
 def register_device(
     payload: schemas.PushDeviceCreate,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Привязывает FCM-токен к текущему пользователю.
 
