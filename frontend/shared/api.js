@@ -26,13 +26,14 @@ async function createVideoThumbnail(file) {
     video.preload = "auto";
     video.muted = true;
     video.playsInline = true;
+    const metadataReady = new Promise((resolve, reject) => {
+        video.addEventListener("loadedmetadata", resolve, { once: true });
+        video.addEventListener("error", () => reject(new Error("Не удалось прочитать видео")), { once: true });
+    });
     video.src = objectUrl;
 
     try {
-        await new Promise((resolve, reject) => {
-            video.addEventListener("loadedmetadata", resolve, { once: true });
-            video.addEventListener("error", () => reject(new Error("Не удалось прочитать видео")), { once: true });
-        });
+        await metadataReady;
         if (!video.videoWidth || !video.videoHeight) {
             throw new Error("Не удалось получить превью видео");
         }
