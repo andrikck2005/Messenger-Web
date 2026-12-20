@@ -76,11 +76,24 @@ export const MessageComments = {
         const text = this.root.querySelector(".comments-post-text");
         const media = this.root.querySelector(".comments-post-media");
         text.textContent = message.text || "Публикация без текста";
-        const mediaCount = Array.isArray(message.media_urls) && message.media_urls.length
-            ? message.media_urls.length
-            : message.media_url ? 1 : 0;
-        media.textContent = mediaCount ? (mediaCount === 1 ? "В публикации есть изображение" : `Изображений: ${mediaCount}`) : "";
-        media.classList.toggle("hidden", !mediaCount);
+        const mediaUrls = Array.isArray(message.media_urls) && message.media_urls.length
+            ? message.media_urls
+            : message.media_url ? [message.media_url] : [];
+        media.innerHTML = "";
+        if (this.mode === "mobile") {
+            for (const url of mediaUrls) {
+                const image = document.createElement("img");
+                image.src = CONFIG.API_BASE + url;
+                image.alt = "Изображение публикации";
+                image.loading = "lazy";
+                media.appendChild(image);
+            }
+        } else {
+            media.textContent = mediaUrls.length
+                ? (mediaUrls.length === 1 ? "В публикации есть изображение" : `Изображений: ${mediaUrls.length}`)
+                : "";
+        }
+        media.classList.toggle("hidden", !mediaUrls.length);
         this.updateCount();
         this.root.classList.add("open");
         this.root.setAttribute("aria-hidden", "false");
