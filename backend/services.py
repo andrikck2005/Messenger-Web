@@ -1,5 +1,7 @@
 """Бизнес-логика чатов, сообщений и контактов. Роутеры только разбирают HTTP и зовут сюда."""
 
+# fmt: off
+
 import json
 from datetime import datetime, timezone
 from typing import NamedTuple
@@ -2459,3 +2461,4 @@ def get_message_reactions(
         summaries=summaries,
         authors=authors,
     )
+# fmt: on
