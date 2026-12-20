@@ -76,8 +76,11 @@ _AUDIO_SIGNATURES = (
     (b"\x1a\x45\xdf\xa3", ".webm"),  # EBML: WebM/Matroska
     (b"ID3", ".mp3"),
     (b"\xff\xfb", ".mp3"),
+    (b"\xff\xfa", ".mp3"),
     (b"\xff\xf3", ".mp3"),
     (b"\xff\xf2", ".mp3"),
+    (b"\xff\xf1", ".aac"),
+    (b"\xff\xf9", ".aac"),
     (b"fLaC", ".flac"),
 )
 
