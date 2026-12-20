@@ -25,6 +25,9 @@ CREATE TABLE users (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     deleted_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
     deleted_reason TEXT DEFAULT NULL,
+    is_banned BOOLEAN NOT NULL DEFAULT FALSE,
+    ban_reason TEXT DEFAULT NULL,
+    banned_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
     -- На уровне базы дополнительно держим префикс и непустые значения.
     -- Набор символов проверяет backend/validation.py.
     CONSTRAINT users_username_prefix CHECK (username LIKE '@%'),
@@ -36,6 +39,16 @@ CREATE TABLE users (
 CREATE INDEX ix_users_active ON users(id) WHERE deleted_at IS NULL;
 -- Индекс на удалённых: для аудита и регламентного удаления бэкапов.
 CREATE INDEX ix_users_deleted_at ON users(deleted_at) WHERE deleted_at IS NOT NULL;
+
+-- Личные блокировки: blocker_id запретил blocked_id отправлять ему личные сообщения.
+CREATE TABLE user_blocks (
+    blocker_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    blocked_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (blocker_id, blocked_id),
+    CONSTRAINT user_blocks_no_self CHECK (blocker_id <> blocked_id)
+);
+CREATE INDEX ix_user_blocks_blocked_id ON user_blocks(blocked_id);
 
 -- ====================================================
 -- 8. Задачи на физическое удаление данных (outbox для фонового воркера)
