@@ -542,8 +542,11 @@ export function renderMessage(msg, options) {
             bubble.appendChild(audioWrap);
         }
 
-        // У сообщения только с картинкой текста нет — пустой div не нужен
-        if (msg.text) {
+        // Имя файла уже показано в карточке плеера — не дублируем его под ним.
+        const hasDedicatedMediaName =
+            (msg.music_url && msg.text === msg.music_name)
+            || (msg.video_url && msg.text === msg.video_name);
+        if (msg.text && !hasDedicatedMediaName) {
             bubble.appendChild(UI.el("div", options.classes.text, msg.text));
         }
     }
