@@ -1477,3 +1477,16 @@
     font-size: 18px;
 }
 .comments-mobile-screen .comments-send:disabled { opacity: .55; }
+
+.comments-mobile-screen .comments-post-media {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.comments-mobile-screen .comments-post-media img {
+    display: block;
+    max-width: 100%;
+    max-height: 220px;
+    object-fit: contain;
+    border-radius: 9px;
+}
