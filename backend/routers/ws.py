@@ -68,6 +68,7 @@ def active_user(db, user_id: int):
         .filter(
             models.User.id == user_id,
             models.User.deleted_at.is_(None),
+            models.User.is_banned.is_(False),
         )
         .first()
     )
