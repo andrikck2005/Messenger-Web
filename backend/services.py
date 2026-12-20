@@ -1807,6 +1807,7 @@ def create_image_message(
     urls = [url for url in media_urls if url]
     if not urls:
         raise HTTPException(status_code=400, detail="Не выбрано ни одной фотографии")
+    ensure_private_message_allowed(db, user, chat_id)
     channel_title = _require_post_access(db, user, chat_id)
     if channel_title is not None and reply_to_id is not None:
         raise HTTPException(status_code=400, detail="В канале нельзя отвечать на посты")
@@ -1850,6 +1851,7 @@ def create_audio_message(
     if audio_duration > media.MAX_AUDIO_DURATION:
         raise HTTPException(status_code=400, detail="Голосовое сообщение длиннее 5 минут")
 
+    ensure_private_message_allowed(db, user, chat_id)
     channel_title = _require_post_access(db, user, chat_id)
     if channel_title is not None and reply_to_id is not None:
         raise HTTPException(status_code=400, detail="В канале нельзя отвечать на посты")
@@ -1892,6 +1894,7 @@ def create_video_note_message(
     if video_note_duration > media.MAX_VIDEO_NOTE_DURATION:
         raise HTTPException(status_code=400, detail="Видеосообщение длиннее 1 минуты")
 
+    ensure_private_message_allowed(db, user, chat_id)
     channel_title = _require_post_access(db, user, chat_id)
     if channel_title is not None and reply_to_id is not None:
         raise HTTPException(status_code=400, detail="В канале нельзя отвечать на посты")
