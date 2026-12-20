@@ -183,6 +183,8 @@ def get_users(
     )
     term = q.strip().lstrip("@")
     if term:
+        # При явном поиске заблокированный аккаунт можно найти по username
+        # или nickname, но в общем каталоге он не должен отображаться.
         like = f"%{term}%"
         query = query.filter(
             or_(
@@ -190,6 +192,8 @@ def get_users(
                 models.User.nickname.ilike(like),
             )
         )
+    else:
+        query = query.filter(models.User.is_banned.is_(False))
     return query.order_by(models.User.nickname).limit(20).all()
 
 
