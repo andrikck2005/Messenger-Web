@@ -173,6 +173,13 @@
                         title="Прикрепить изображение"
                         aria-label="Прикрепить изображение">📎</button>
                 <input type="file" id="image-input" accept="image/*" multiple hidden>
+            <input type="file" id="video-input" accept="video/*" hidden>
+            <input type="file" id="music-input" accept="audio/*" hidden>
+            <div id="attach-menu" class="attach-menu hidden" role="menu" aria-label="Добавить вложение">
+                <button type="button" data-attach-kind="image" role="menuitem">Фото</button>
+                <button type="button" data-attach-kind="video" role="menuitem">Видео</button>
+                <button type="button" data-attach-kind="music" role="menuitem">Музыка</button>
+            </div>
                 <textarea id="message-input" rows="1" placeholder="Введите сообщение..."></textarea>
                 <button type="button" id="voice-btn" class="voice-btn"
                         title="Удерживайте для голосового, нажмите для видеосообщения"
