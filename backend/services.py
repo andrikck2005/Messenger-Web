@@ -1775,6 +1775,7 @@ def create_message(
     if not text or not text.strip():
         raise HTTPException(status_code=400, detail="Message text is empty")
 
+    ensure_private_message_allowed(db, user, chat_id)
     channel_title = _require_post_access(db, user, chat_id)
     if channel_title is not None and reply_to_id is not None:
         raise HTTPException(status_code=400, detail="В канале нельзя отвечать на посты")

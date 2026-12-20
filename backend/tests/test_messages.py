@@ -682,3 +682,52 @@ def test_forward_and_delete_keep_or_clear_all_media_urls(client):
     body = removed.json()["message"]
     assert body["media_url"] is None
     assert body["media_urls"] == []
+
+
+def test_personal_block_prevents_text_messages_until_unblocked(client):
+    alice = register_and_login(client, "block_text_alice")
+    bob = register_and_login(client, "block_text_bob")
+    chat_id = create_chat(client, alice, bob)
+
+    blocked = client.post(
+        f"/api/blocks/{bob['user_id']}",
+        headers=auth(alice["access_token"]),
+    )
+    assert blocked.status_code == 204, blocked.text
+
+    block_list = client.get(
+        "/api/blocks",
+        headers=auth(alice["access_token"]),
+    )
+    assert block_list.status_code == 200, block_list.text
+    assert any(item["user_id"] == bob["user_id"] for item in block_list.json())
+
+    rejected = client.post(
+        "/api/messages",
+        headers=auth(bob["access_token"]),
+        json={"chat_id": chat_id, "text": "Сообщение после блокировки"},
+    )
+    assert rejected.status_code == 403, rejected.text
+    assert rejected.json()["detail"]["code"] == "USER_BLOCKED"
+
+    # Блокировка односторонняя: её автор по-прежнему может писать собеседнику.
+    allowed = client.post(
+        "/api/messages",
+        headers=auth(alice["access_token"]),
+        json={"chat_id": chat_id, "text": "Сообщение от автора блокировки"},
+    )
+    assert allowed.status_code == 200, allowed.text
+
+    unblocked = client.delete(
+        f"/api/blocks/{bob['user_id']}",
+        headers=auth(alice["access_token"]),
+    )
+    assert unblocked.status_code == 204, unblocked.text
+
+    allowed_after_unblock = client.post(
+        "/api/messages",
+        headers=auth(bob["access_token"]),
+        json={"chat_id": chat_id, "text": "Сообщение после разблокировки"},
+    )
+    assert allowed_after_unblock.status_code == 200, allowed_after_unblock.text
+
