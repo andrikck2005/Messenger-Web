@@ -413,6 +413,8 @@ export function renderMessage(msg, options) {
             + (mediaUrls.length ? " has-image" : "")
             + (msg.audio_url ? " has-audio" : "")
             + (msg.video_note_url ? " has-video-note" : "")
+            + (msg.music_url ? " has-music" : "")
+            + (msg.video_url ? " has-video" : "")
             + (msg.is_deleted ? " is-deleted" : "")
     );
 
@@ -506,6 +508,34 @@ export function renderMessage(msg, options) {
         // Голосовое сообщение: собственный плеер с прогрессом и длительностью
         if (msg.audio_url) {
             bubble.appendChild(createVoicePlayer(msg));
+        }
+
+        // Обычное видео: кадр-превью остаётся виден до запуска воспроизведения.
+        if (msg.video_url) {
+            const video = UI.el("video", "message-video");
+            video.controls = true;
+            video.playsInline = true;
+            video.preload = "metadata";
+            video.src = CONFIG.API_BASE + msg.video_url;
+            if (msg.video_thumbnail_url) {
+                video.poster = CONFIG.API_BASE + msg.video_thumbnail_url;
+            }
+            video.setAttribute("aria-label", msg.video_name || "Видео");
+            video.addEventListener("click", (event) => event.stopPropagation());
+            bubble.appendChild(video);
+        }
+
+        // Музыкальный файл: стандартный компактный аудиоплеер браузера.
+        if (msg.music_url) {
+            const audioWrap = UI.el("div", "message-music");
+            audioWrap.appendChild(UI.el("div", "message-music-name", msg.music_name || "Аудиофайл"));
+            const audio = UI.el("audio", "message-music-player");
+            audio.controls = true;
+            audio.preload = "none";
+            audio.src = CONFIG.API_BASE + msg.music_url;
+            audio.addEventListener("click", (event) => event.stopPropagation());
+            audioWrap.appendChild(audio);
+            bubble.appendChild(audioWrap);
         }
 
         // У сообщения только с картинкой текста нет — пустой div не нужен
