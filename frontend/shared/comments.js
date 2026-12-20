@@ -12,34 +12,45 @@ export const MessageComments = {
     input: null,
     submit: null,
     count: 0,
+    mode: "desktop",
 
     init() {
         if (this.root) return;
+        this.mode = document.querySelector(".m-page") ? "mobile" : "desktop";
         this.root = document.createElement("div");
-        this.root.className = "comments-modal";
+        this.root.className = this.mode === "mobile" ? "comments-mobile-screen" : "comments-modal";
         this.root.setAttribute("aria-hidden", "true");
-        this.root.innerHTML = `
-            <section class="comments-dialog" role="dialog" aria-modal="true" aria-labelledby="comments-title">
+        const header = `
+            <header class="comments-header">
+                <button type="button" class="comments-close comments-back" aria-label="Назад" title="Назад">‹</button>
+                <div class="comments-heading">
+                    <div id="comments-title" class="comments-title">Комментарии</div>
+                    <div class="comments-subtitle">Обсуждение публикации</div>
+                </div>
+            </header>`;
+        const post = `
+            <div class="comments-post">
+                <div class="comments-post-label">Публикация канала</div>
+                <div class="comments-post-text"></div>
+                <div class="comments-post-media hidden"></div>
+            </div>`;
+        const content = `
+            <div class="comments-list" aria-live="polite"></div>
+            <div class="comments-error hidden" role="alert"></div>
+            <form class="comments-form">
+                <textarea class="comments-input" rows="1" maxlength="4000" placeholder="Написать комментарий…" aria-label="Текст комментария"></textarea>
+                <button type="submit" class="comments-send" aria-label="Отправить комментарий" title="Отправить">➤</button>
+            </form>`;
+        this.root.innerHTML = this.mode === "mobile"
+            ? `<section class="comments-mobile-page" aria-labelledby="comments-title">${header}${post}${content}</section>`
+            : `<section class="comments-dialog" role="dialog" aria-modal="true" aria-labelledby="comments-title">
                 <header class="comments-header">
                     <div class="comments-heading">
                         <div id="comments-title" class="comments-title">Комментарии</div>
                         <div class="comments-subtitle">Обсуждение публикации</div>
                     </div>
                     <button type="button" class="comments-close" aria-label="Закрыть">×</button>
-                </header>
-                <div class="comments-post">
-                    <div class="comments-post-label">Публикация канала</div>
-                    <div class="comments-post-text"></div>
-                    <div class="comments-post-media hidden"></div>
-                </div>
-                <div class="comments-list" aria-live="polite"></div>
-                <div class="comments-error hidden" role="alert"></div>
-                <form class="comments-form">
-                    <textarea class="comments-input" rows="1" maxlength="4000" placeholder="Написать комментарий…" aria-label="Текст комментария"></textarea>
-                    <button type="submit" class="comments-send" aria-label="Отправить комментарий" title="Отправить">➤</button>
-                </form>
-            </section>
-        `;
+                </header>${post}${content}</section>`;
         document.body.appendChild(this.root);
         this.list = this.root.querySelector(".comments-list");
         this.form = this.root.querySelector(".comments-form");
@@ -47,7 +58,7 @@ export const MessageComments = {
         this.submit = this.root.querySelector(".comments-send");
         this.root.querySelector(".comments-close").addEventListener("click", () => this.close());
         this.root.addEventListener("click", (event) => {
-            if (event.target === this.root) this.close();
+            if (this.mode === "desktop" && event.target === this.root) this.close();
         });
         this.form.addEventListener("submit", (event) => this.send(event));
         document.addEventListener("keydown", (event) => {
@@ -78,7 +89,7 @@ export const MessageComments = {
         this.showState("Загрузка комментариев…");
         this.showError("");
         await this.load(message.id);
-        if (this.isOpen()) this.input.focus();
+        if (this.isOpen() && this.mode === "desktop") this.input.focus();
     },
 
     close() {
@@ -86,8 +97,14 @@ export const MessageComments = {
         this.root.classList.remove("open");
         this.root.setAttribute("aria-hidden", "true");
         document.body.style.overflow = "";
+        const trigger = this.triggerButton;
         this.message = null;
         this.triggerButton = null;
+        if (this.mode === "mobile") {
+            this.input.value = "";
+        } else if (trigger?.isConnected) {
+            trigger.focus();
+        }
     },
 
     showState(message) {
