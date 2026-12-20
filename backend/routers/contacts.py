@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Response
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 import models
@@ -28,29 +29,40 @@ def add_contact(
 
 
 @router.get("/blocks")
-def get_blocks(db: Session = Depends(get_db), current_user: models.User = Depends(get_active_user)):
-    rows = (
-        db.query(models.UserBlock, models.User)
-        .join(models.User, models.User.id == models.UserBlock.blocked_id)
-        .filter(models.UserBlock.blocker_id == current_user.id)
-        .order_by(models.UserBlock.created_at.desc())
-        .all()
-    )
-    return [{"user_id": u.id, "username": u.username, "nickname": u.nickname, "avatar_url": u.avatar_url} for _, u in rows]
+def get_blocks(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_active_user),
+):
+    rows = db.execute(
+        text(
+            "SELECT u.id AS user_id, u.username, u.nickname, u.avatar_url "
+            "FROM user_blocks b JOIN users u ON u.id = b.blocked_id "
+            "WHERE b.blocker_id = :blocker_id ORDER BY b.created_at DESC"
+        ),
+        {"blocker_id": current_user.id},
+    ).mappings().all()
+    return [dict(row) for row in rows]
 
 
 @router.post("/blocks/{user_id}", status_code=204)
-def block_user(user_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(get_active_user)):
+def block_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_active_user),
+):
     if user_id == current_user.id:
         raise HTTPException(status_code=400, detail="Нельзя заблокировать себя")
-    target = (
-        db.query(models.User)
-        .filter(models.User.id == user_id, models.User.deleted_at.is_(None))
-        .first()
-    )
+    target = db.execute(
+        text("SELECT id FROM users WHERE id = :user_id AND deleted_at IS NULL"),
+        {"user_id": user_id},
+    ).first()
     if target is None:
         raise HTTPException(status_code=404, detail="Пользователь не найден")
-    exists = db.query(models.UserBlock).filter_by(blocker_id=current_user.id, blocked_id=user_id).first()
+    exists = (
+        db.query(models.UserBlock)
+        .filter_by(blocker_id=current_user.id, blocked_id=user_id)
+        .first()
+    )
     if exists is None:
         db.add(models.UserBlock(blocker_id=current_user.id, blocked_id=user_id))
         db.commit()
@@ -58,7 +70,15 @@ def block_user(user_id: int, db: Session = Depends(get_db), current_user: models
 
 
 @router.delete("/blocks/{user_id}", status_code=204)
-def unblock_user(user_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(get_active_user)):
-    db.query(models.UserBlock).filter_by(blocker_id=current_user.id, blocked_id=user_id).delete(synchronize_session=False)
+def unblock_user(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_active_user),
+):
+    (
+        db.query(models.UserBlock)
+        .filter_by(blocker_id=current_user.id, blocked_id=user_id)
+        .delete(synchronize_session=False)
+    )
     db.commit()
     return Response(status_code=204)
