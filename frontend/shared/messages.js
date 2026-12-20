@@ -327,6 +327,10 @@ function quotePreview(msg, options) {
                 ? "📹 Видеосообщение"
                 : target.audio_url
                 ? "🎤 Голосовое сообщение"
+                : target.music_url
+                ? `🎵 ${target.music_name || "Музыка"}`
+                : target.video_url
+                ? `📹 ${target.video_name || "Видео"}`
                 : messageMediaUrls(target).length
                 ? "📷 Изображение"
                 : "Сообщение");
