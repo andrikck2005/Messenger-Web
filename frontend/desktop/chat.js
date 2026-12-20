@@ -26,6 +26,7 @@ import { PinnedMessage } from "../shared/pinned-message.js";
 import { ChatSearch } from "../shared/chat-search.js";
 import { GroupInfo } from "../shared/group-info.js";
 import { ChannelBar, ChannelInfo } from "../shared/channels.js";
+import { MessageComments } from "../shared/comments.js";
 import { PeerInfo } from "./peer-info.js";
 
 export const Chat = {
@@ -44,6 +45,7 @@ export const Chat = {
     chats: [],
 
     async init() {
+        MessageComments.init();
         MessageActions.init({
             mode: "desktop",
             classes: MESSAGE_CLASSES.desktop,
@@ -187,7 +189,9 @@ export const Chat = {
             showSender: this.chatType === "group" || this.chatType === "channel",
             showSenderForMine: this.chatType === "channel",
             senderClickable: this.chatType === "group",
-            groupSenderLabels: this.chatType === "group"
+            groupSenderLabels: this.chatType === "group",
+            showComments: this.chatType === "channel",
+            onOpenComments: (msg, button) => MessageComments.open(msg, button)
         };
     },
 

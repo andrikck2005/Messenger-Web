@@ -546,6 +546,25 @@ export function renderMessage(msg, options) {
         meta.appendChild(views);
     }
     bubble.appendChild(meta);
+
+    if (options.showComments && !msg.is_deleted && msg.status !== "pending") {
+        const comments = UI.el(
+            "button",
+            "message-comments-button",
+            msg.comments_count > 0
+                ? `Комментарии · ${msg.comments_count}`
+                : "Комментарии"
+        );
+        comments.type = "button";
+        comments.title = "Открыть комментарии к публикации";
+        comments.setAttribute("aria-label", comments.textContent);
+        comments.addEventListener("click", (event) => {
+            event.stopPropagation();
+            options.onOpenComments?.(msg, comments);
+        });
+        bubble.appendChild(comments);
+    }
+
     row.appendChild(bubble);
 
     if (options.onReactionPicker && options.canReact && !msg.is_deleted && msg.status !== "pending") {

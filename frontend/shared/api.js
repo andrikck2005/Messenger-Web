@@ -254,6 +254,17 @@ export const API = {
         return this.request(`/api/messages/${messageId}/reactions`);
     },
 
+    getMessageComments(messageId) {
+        return this.request(`/api/messages/${messageId}/comments`);
+    },
+
+    sendMessageComment(messageId, text) {
+        return this.request(`/api/messages/${messageId}/comments`, {
+            method: "POST",
+            body: JSON.stringify({ text })
+        });
+    },
+
     sendMessage(chatId, text, replyToId = null) {
         const payload = { chat_id: chatId, text };
         if (replyToId) payload.reply_to_id = replyToId;

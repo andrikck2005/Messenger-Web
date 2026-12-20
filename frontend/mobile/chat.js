@@ -14,6 +14,7 @@ import { VoiceRecorder } from "../shared/voice-recorder.js";
 import { WebPush } from "../shared/web-push.js";
 import { GroupInfo } from "../shared/group-info.js";
 import { ChannelBar, ChannelInfo } from "../shared/channels.js";
+import { MessageComments } from "../shared/comments.js";
 import {
     appendIncoming,
     appendMessage,
@@ -46,6 +47,7 @@ export const MobileChat = {
     async init() {
         if (!Session.requireAuth()) return;
 
+        MessageComments.init();
         Preferences.applyAll();
         WebPush.sync();
 
@@ -201,7 +203,9 @@ export const MobileChat = {
             showSender: this.chatType === "group" || this.chatType === "channel",
             showSenderForMine: this.chatType === "channel",
             senderClickable: this.chatType === "group",
-            groupSenderLabels: this.chatType === "group"
+            groupSenderLabels: this.chatType === "group",
+            showComments: this.chatType === "channel",
+            onOpenComments: (msg, button) => MessageComments.open(msg, button)
         };
     },
 
