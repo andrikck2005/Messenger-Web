@@ -1,5 +1,3 @@
-from datetime import date
-
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
 from sqlalchemy import or_
 from sqlalchemy.exc import IntegrityError
@@ -247,8 +245,6 @@ def update_me(
 
     if "birth_date" in data:
         birth_date = data["birth_date"]
-        if birth_date and birth_date > date.today():
-            raise HTTPException(status_code=400, detail="Дата рождения не может быть в будущем")
         current_user.birth_date = birth_date
 
     if "theme" in data:
