@@ -30,6 +30,12 @@ AUDIO_URL_PREFIX = "/uploads/audio"
 # Видеосообщения-кружки: путь хранится в messages.video_note_url.
 VIDEO_NOTES_DIR = os.path.join(UPLOADS_ROOT, "video_notes")
 VIDEO_NOTES_URL_PREFIX = "/uploads/video_notes"
+MUSIC_DIR = os.path.join(UPLOADS_ROOT, "music")
+MUSIC_URL_PREFIX = "/uploads/music"
+VIDEOS_DIR = os.path.join(UPLOADS_ROOT, "videos")
+VIDEOS_URL_PREFIX = "/uploads/videos"
+VIDEO_THUMBNAILS_DIR = os.path.join(UPLOADS_ROOT, "video_thumbnails")
+VIDEO_THUMBNAILS_URL_PREFIX = "/uploads/video_thumbnails"
 
 MAX_IMAGE_SIZE = 5 * 1024 * 1024  # 5 МБ
 MAX_AVATAR_SIZE = 5 * 1024 * 1024  # 5 МБ
@@ -42,6 +48,15 @@ MAX_AUDIO_DURATION = 5 * 60  # 5 минут, как на клиентах
 # 50 МБ оставляем запасом для iOS, где битрейт выше.
 MAX_VIDEO_NOTE_SIZE = 50 * 1024 * 1024  # 50 МБ
 MAX_VIDEO_NOTE_DURATION = 60  # минута, как в Telegram
+MAX_MEDIA_FILE_SIZE = 500 * 1024 * 1024  # 500 МБ на один файл
+
+
+class UploadTooLargeError(ValueError):
+    """Файл превысил установленный лимит загрузки."""
+
+
+class InvalidMediaError(ValueError):
+    """Содержимое файла не соответствует поддерживаемому типу."""
 
 # content-type от клиента легко подделать, поэтому формат определяем по первым
 # байтам файла, а имя генерируем сами: в filename могло прийти что угодно,
@@ -91,6 +106,18 @@ def ensure_video_notes_dir() -> None:
     os.makedirs(VIDEO_NOTES_DIR, exist_ok=True)
 
 
+def ensure_music_dir() -> None:
+    os.makedirs(MUSIC_DIR, exist_ok=True)
+
+
+def ensure_videos_dir() -> None:
+    os.makedirs(VIDEOS_DIR, exist_ok=True)
+
+
+def ensure_video_thumbnails_dir() -> None:
+    os.makedirs(VIDEO_THUMBNAILS_DIR, exist_ok=True)
+
+
 def ensure_upload_dirs() -> None:
     """Создаёт все папки загрузок до монтирования /uploads в StaticFiles."""
     ensure_images_dir()
@@ -99,6 +126,9 @@ def ensure_upload_dirs() -> None:
     ensure_wallpapers_dir()
     ensure_audio_dir()
     ensure_video_notes_dir()
+    ensure_music_dir()
+    ensure_videos_dir()
+    ensure_video_thumbnails_dir()
 
 
 def detect_image_extension(head: bytes) -> str | None:
@@ -249,5 +279,91 @@ def delete_group_avatar(avatar_url: str | None) -> None:
     path = os.path.join(GROUP_AVATARS_DIR, os.path.basename(avatar_url))
     try:
         os.remove(path)
+    except OSError:
+        pass
+
+
+def sanitize_upload_filename(filename: str | None, fallback: str) -> str:
+    """Оставляет только имя файла, без путей и управляющих символов."""
+    value = str(filename or fallback).replace("\\", "/").split("/")[-1]
+    value = "".join(char for char in value if char >= " " and char != "\x7f").strip()
+    return value[:255] or fallback
+
+
+def save_media_stream(source, kind: str) -> tuple[str, int]:
+    """Проверяет сигнатуру и сохраняет большой файл потоково, не загружая его в RAM."""
+    if kind == "music":
+        directory, url_prefix = MUSIC_DIR, MUSIC_URL_PREFIX
+        detect_extension = detect_audio_extension
+    elif kind == "video":
+        directory, url_prefix = VIDEOS_DIR, VIDEOS_URL_PREFIX
+        detect_extension = detect_video_extension
+    else:
+        raise ValueError("Неизвестный тип медиафайла")
+
+    os.makedirs(directory, exist_ok=True)
+    source.seek(0)
+    temporary_path = os.path.join(directory, f".{uuid.uuid4().hex}.upload")
+    try:
+        with open(temporary_path, "wb") as target:
+            head = source.read(16)
+            if not head:
+                raise InvalidMediaError("Пустой файл")
+            extension = detect_extension(head)
+            if extension is None:
+                detail = "Файл не является поддерживаемым аудио" if kind == "music" else "Файл не является поддерживаемым видео"
+                raise InvalidMediaError(detail)
+            size = 0
+            chunk = head
+            while chunk:
+                size += len(chunk)
+                if size > MAX_MEDIA_FILE_SIZE:
+                    raise UploadTooLargeError("Файл больше 500 МБ")
+                target.write(chunk)
+                chunk = source.read(1024 * 1024)
+
+        filename = f"{uuid.uuid4().hex}{extension}"
+        os.replace(temporary_path, os.path.join(directory, filename))
+        return f"{url_prefix}/{filename}", size
+    except Exception:
+        try:
+            os.remove(temporary_path)
+        except OSError:
+            pass
+        raise
+
+
+def save_video_thumbnail(data: bytes, extension: str) -> str:
+    """Сохраняет кадр-превью обычного видео."""
+    ensure_video_thumbnails_dir()
+    filename = f"{uuid.uuid4().hex}{extension}"
+    with open(os.path.join(VIDEO_THUMBNAILS_DIR, filename), "wb") as file:
+        file.write(data)
+    return f"{VIDEO_THUMBNAILS_URL_PREFIX}/{filename}"
+
+
+def delete_music(music_url: str | None) -> None:
+    if not music_url or not music_url.startswith(MUSIC_URL_PREFIX + "/"):
+        return
+    try:
+        os.remove(os.path.join(MUSIC_DIR, os.path.basename(music_url)))
+    except OSError:
+        pass
+
+
+def delete_video(video_url: str | None) -> None:
+    if not video_url or not video_url.startswith(VIDEOS_URL_PREFIX + "/"):
+        return
+    try:
+        os.remove(os.path.join(VIDEOS_DIR, os.path.basename(video_url)))
+    except OSError:
+        pass
+
+
+def delete_video_thumbnail(thumbnail_url: str | None) -> None:
+    if not thumbnail_url or not thumbnail_url.startswith(VIDEO_THUMBNAILS_URL_PREFIX + "/"):
+        return
+    try:
+        os.remove(os.path.join(VIDEO_THUMBNAILS_DIR, os.path.basename(thumbnail_url)))
     except OSError:
         pass
