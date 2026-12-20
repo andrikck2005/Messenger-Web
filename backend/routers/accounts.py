@@ -64,6 +64,9 @@ def login(credentials: schemas.UserLogin, db: Session = Depends(get_db)):
         "nickname": user.nickname,
         "avatar_url": user.avatar_url,
         "theme": user.theme or "dark",
+        "is_banned": user.is_banned,
+        "ban_reason": user.ban_reason,
+        "banned_at": user.banned_at,
     }
 
 

@@ -47,6 +47,9 @@ class ProfileResponse(BaseModel):
     birth_date: date | None = None
     avatar_url: str | None = None
     theme: str = "dark"
+    is_banned: bool = False
+    ban_reason: str | None = None
+    banned_at: UtcDatetime | None = None
     created_at: UtcDatetime
 
     class Config:
