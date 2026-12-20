@@ -222,6 +222,13 @@ class MessageResponse(BaseModel):
     # Видеосообщение-кружок: относительный путь и длительность в секундах
     video_note_url: str | None = None
     video_note_duration: int | None = None
+    music_url: str | None = None
+    music_name: str | None = None
+    music_size: int | None = None
+    video_url: str | None = None
+    video_name: str | None = None
+    video_size: int | None = None
+    video_thumbnail_url: str | None = None
     created_at: UtcDatetime
     reply_to_id: int | None = None
     # Снимок цитаты на момент ответа
