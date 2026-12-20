@@ -660,8 +660,18 @@ def create_or_get_chat(db: Session, user: models.User, username: str) -> schemas
         raise HTTPException(status_code=404, detail="Пользователь с таким username не найден")
     if other.id == user.id:
         raise HTTPException(status_code=400, detail="Нельзя создать чат с самим собой")
-    if db.query(models.UserBlock).filter(models.UserBlock.blocker_id == other.id, models.UserBlock.blocked_id == user.id).first():
-        raise HTTPException(status_code=403, detail={"code": "USER_BLOCKED", "message": "Этот пользователь запретил вам писать ему"})
+    blocked_by_peer = db.query(models.UserBlock).filter(
+        models.UserBlock.blocker_id == other.id,
+        models.UserBlock.blocked_id == user.id,
+    ).first()
+    if blocked_by_peer:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "USER_BLOCKED",
+                "message": "Этот пользователь запретил вам писать ему",
+            },
+        )
 
     pair_key = f"{min(user.id, other.id)}:{max(user.id, other.id)}"
     chat = db.query(models.Chat).filter(models.Chat.pair_key == pair_key).first()
@@ -1740,7 +1750,13 @@ def ensure_private_message_allowed(db: Session, user: models.User, chat_id: int)
     if peer and db.query(models.UserBlock).filter(
         models.UserBlock.blocker_id == peer[0], models.UserBlock.blocked_id == user.id
     ).first():
-        raise HTTPException(status_code=403, detail={"code": "USER_BLOCKED", "message": "Получатель запретил вам писать ему"})
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "USER_BLOCKED",
+                "message": "Получатель запретил вам писать ему",
+            },
+        )
 
 
 def create_message(
