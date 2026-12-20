@@ -135,6 +135,13 @@ CREATE TABLE messages (
     -- Видеосообщение-кружок: путь к файлу и длительность в секундах (до 60).
     video_note_url TEXT DEFAULT NULL,
     video_note_duration INTEGER DEFAULT NULL,
+    music_url TEXT DEFAULT NULL,
+    music_name VARCHAR(255) DEFAULT NULL,
+    music_size BIGINT DEFAULT NULL,
+    video_url TEXT DEFAULT NULL,
+    video_name VARCHAR(255) DEFAULT NULL,
+    video_size BIGINT DEFAULT NULL,
+    video_thumbnail_url TEXT DEFAULT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     reply_to_id INTEGER REFERENCES messages(id) ON DELETE SET NULL,
     -- Снимок цитаты на момент ответа: оригинал может быть удалён или изменён.
