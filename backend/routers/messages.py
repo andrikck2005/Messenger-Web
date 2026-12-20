@@ -264,8 +264,8 @@ async def upload_image(
         uploads.insert(0, file)
     if not uploads:
         raise HTTPException(status_code=400, detail="Выберите хотя бы одну фотографию")
-    if len(uploads) > 5:
-        raise HTTPException(status_code=400, detail="Можно прикрепить не больше 5 фотографий")
+    if len(uploads) > 10:
+        raise HTTPException(status_code=400, detail="Можно прикрепить не больше 10 фотографий")
 
     prepared = [await _read_image_upload(item) for item in uploads]
 

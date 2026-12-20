@@ -590,16 +590,23 @@ def test_upload_multiple_images_creates_one_message(client, tmp_path):
             "reply_to_id": str(original["id"]),
         },
         files=[
-            ("files", ("one.png", PNG_BYTES, "image/png")),
-            ("files", ("two.png", PNG_BYTES + b"2", "image/png")),
-            ("files", ("three.png", PNG_BYTES + b"3", "image/png")),
+            ("files", ("1.png", PNG_BYTES + b"1", "image/png")),
+            ("files", ("2.png", PNG_BYTES + b"2", "image/png")),
+            ("files", ("3.png", PNG_BYTES + b"3", "image/png")),
+            ("files", ("4.png", PNG_BYTES + b"4", "image/png")),
+            ("files", ("5.png", PNG_BYTES + b"5", "image/png")),
+            ("files", ("6.png", PNG_BYTES + b"6", "image/png")),
+            ("files", ("7.png", PNG_BYTES + b"7", "image/png")),
+            ("files", ("8.png", PNG_BYTES + b"8", "image/png")),
+            ("files", ("9.png", PNG_BYTES + b"9", "image/png")),
+            ("files", ("10.png", PNG_BYTES + b"10", "image/png")),
         ],
     )
     assert response.status_code == 200, response.text
     message = response.json()
     assert message["text"] == "Наши фото"
     assert message["reply_to_id"] == original["id"]
-    assert len(message["media_urls"]) == 3
+    assert len(message["media_urls"]) == 10
     # Старый media_url остаётся первой картинкой для превью и старых клиентов
     assert message["media_url"] == message["media_urls"][0]
     for url in message["media_urls"]:
@@ -610,7 +617,7 @@ def test_upload_multiple_images_creates_one_message(client, tmp_path):
     assert rows[-1]["media_urls"] == message["media_urls"]
 
 
-def test_upload_rejects_more_than_five_images(client, tmp_path):
+def test_upload_rejects_more_than_ten_images(client, tmp_path):
     alice = register_and_login(client, "msg_limit_alice")
     bob = register_and_login(client, "msg_limit_bob")
     chat_id = create_chat(client, alice, bob)
@@ -619,10 +626,10 @@ def test_upload_rejects_more_than_five_images(client, tmp_path):
         "/api/messages/upload",
         headers=auth(alice["access_token"]),
         data={"chat_id": str(chat_id)},
-        files=[("files", (f"{i}.png", PNG_BYTES + str(i).encode(), "image/png")) for i in range(6)],
+        files=[("files", (f"{i}.png", PNG_BYTES + str(i).encode(), "image/png")) for i in range(11)],
     )
     assert response.status_code == 400
-    assert "5" in response.json()["detail"]
+    assert "10" in response.json()["detail"]
     # Ни одного файла-сироты: проверка идёт до сохранения
     images = tmp_path / "images"
     assert not images.exists() or not any(images.iterdir())
