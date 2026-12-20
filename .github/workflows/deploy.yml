@@ -289,9 +289,23 @@ jobs:
             echo "Web Push выключен (нет ключей VAPID)"
           fi
 
-          # HTTPS-проверка: страница должна открываться с валидным сертификатом.
-          curl -sS -o /dev/null -w 'https: %{http_code}\n' \
-            "https://$WEB_DOMAIN/" || true
+          # HTTPS-проверка: после перезапуска backend может подняться не сразу.
+          # Повторяем запрос, чтобы не принять кратковременный 502 за постоянную ошибку.
+          https_status=""
+          for i in $(seq 1 15); do
+            https_status=$(curl -sS -o /dev/null -w '%{http_code}' \
+              --max-time 5 "https://$WEB_DOMAIN/" 2>/dev/null || true)
+            if [ "$https_status" = "200" ]; then
+              echo "HTTPS smoke check: 200 — OK"
+              break
+            fi
+            echo "HTTPS attempt $i/15: ${https_status:-no response}"
+            sleep 2
+          done
+          if [ "$https_status" != "200" ]; then
+            echo "HTTPS smoke check failed after retries (status=${https_status:-no response})" >&2
+            exit 1
+          fi
 
           # /api/health проверяет только, что uvicorn жив. Логин с заведомо
           # неверным паролем должен вернуть 401: это значит, что запрос дошёл

@@ -730,4 +730,3 @@ def test_personal_block_prevents_text_messages_until_unblocked(client):
         json={"chat_id": chat_id, "text": "Сообщение после разблокировки"},
     )
     assert allowed_after_unblock.status_code == 200, allowed_after_unblock.text
-
