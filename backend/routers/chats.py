@@ -60,7 +60,7 @@ def get_chats(
 def search_chats(
     q: str = Query("", max_length=100),
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Поиск по всей истории: текст сообщений, названия чатов и @username."""
     return services.search_chats(db, current_user, q)
@@ -70,7 +70,7 @@ def search_chats(
 def create_chat(
     payload: schemas.ChatCreate,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     return services.create_or_get_chat(db, current_user, payload.username)
 
@@ -80,7 +80,7 @@ def create_group_chat(
     payload: schemas.GroupChatCreate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Создать групповой чат: название плюс список id участников."""
     chat = services.create_group_chat(db, current_user, payload.name, payload.user_ids)
@@ -102,7 +102,7 @@ def create_channel(
     payload: schemas.ChannelCreate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Создать канал. Автор становится владельцем и первым подписчиком."""
     chat = services.create_channel(db, current_user, payload.name)
@@ -118,7 +118,7 @@ def create_channel(
 def list_channels(
     query: str | None = None,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Каталог публичных каналов с поиском по названию."""
     return services.list_channels(db, current_user, query)
@@ -128,7 +128,7 @@ def list_channels(
 def get_channel(
     chat_id: int,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     return services.get_channel(db, current_user, chat_id)
 
@@ -138,7 +138,7 @@ def subscribe_channel(
     chat_id: int,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Подписаться на канал. Повторная подписка ничего не меняет."""
     chat = services.subscribe_channel(db, current_user, chat_id)
@@ -155,7 +155,7 @@ def unsubscribe_channel(
     chat_id: int,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Отписаться от канала. Владелец остаётся подписчиком."""
     chat = services.unsubscribe_channel(db, current_user, chat_id)
@@ -174,7 +174,7 @@ def unsubscribe_channel(
 def get_group_members(
     chat_id: int,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     return services.list_group_members(db, current_user, chat_id)
 
@@ -188,7 +188,7 @@ def add_group_member(
     payload: schemas.ChatMemberAdd,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     member = services.add_group_member(db, current_user, chat_id, payload.user_id)
     background_tasks.add_task(
@@ -205,7 +205,7 @@ def remove_group_member(
     user_id: int,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     # Получателей считаем до удаления: выбывший участник тоже должен
     # получить событие и убрать группу из своего списка чатов.
@@ -226,7 +226,7 @@ async def update_group_chat(
     request: Request,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Изменить название и/или аватар группы или канала.
 
@@ -308,7 +308,7 @@ async def update_group_chat(
 def get_pinned_message(
     chat_id: int,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Закреплённое сообщение чата (одновременно закреплено не больше одного)."""
     return services.get_pinned_message(db, current_user, chat_id)
@@ -319,7 +319,7 @@ def pin_chat(
     chat_id: int,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Закрепить чат у текущего пользователя: он поднимется в начало списка."""
     result = services.set_chat_pinned(db, current_user, chat_id, True)
@@ -336,7 +336,7 @@ def unpin_chat(
     chat_id: int,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     result = services.set_chat_pinned(db, current_user, chat_id, False)
     background_tasks.add_task(
@@ -352,7 +352,7 @@ def mute_chat(
     chat_id: int,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Отключить push по чату у текущего пользователя.
 
@@ -372,7 +372,7 @@ def unmute_chat(
     chat_id: int,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     result = services.set_chat_muted(db, current_user, chat_id, False)
     background_tasks.add_task(
@@ -388,7 +388,7 @@ def delete_chat(
     chat_id: int,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     """Убрать чат из списка текущего пользователя.
 
@@ -409,7 +409,7 @@ def mark_delivered(
     payload: schemas.ReceiptUpdate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     member = services.update_message_receipt(db, current_user, chat_id, payload.message_id, mark_read=False)
     _publish_receipt(background_tasks, db, chat_id, current_user.id)
@@ -422,7 +422,7 @@ def mark_read(
     payload: schemas.ReceiptUpdate,
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     member = services.update_message_receipt(db, current_user, chat_id, payload.message_id, mark_read=True)
     _publish_receipt(background_tasks, db, chat_id, current_user.id)

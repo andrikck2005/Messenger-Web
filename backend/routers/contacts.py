@@ -22,16 +22,20 @@ def get_contacts(
 def add_contact(
     payload: schemas.ContactCreate,
     db: Session = Depends(get_db),
-    current_user: models.User = Depends(get_current_user),
+    current_user: models.User = Depends(get_active_user),
 ):
     return services.add_contact(db, current_user, payload.username)
 
 
 @router.get("/blocks")
 def get_blocks(db: Session = Depends(get_db), current_user: models.User = Depends(get_active_user)):
-    rows = db.query(models.UserBlock, models.User).join(
-        models.User, models.User.id == models.UserBlock.blocked_id
-    ).filter(models.UserBlock.blocker_id == current_user.id).order_by(models.UserBlock.created_at.desc()).all()
+    rows = (
+        db.query(models.UserBlock, models.User)
+        .join(models.User, models.User.id == models.UserBlock.blocked_id)
+        .filter(models.UserBlock.blocker_id == current_user.id)
+        .order_by(models.UserBlock.created_at.desc())
+        .all()
+    )
     return [{"user_id": u.id, "username": u.username, "nickname": u.nickname, "avatar_url": u.avatar_url} for _, u in rows]
 
 
@@ -39,7 +43,11 @@ def get_blocks(db: Session = Depends(get_db), current_user: models.User = Depend
 def block_user(user_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(get_active_user)):
     if user_id == current_user.id:
         raise HTTPException(status_code=400, detail="Нельзя заблокировать себя")
-    target = db.query(models.User).filter(models.User.id == user_id, models.User.deleted_at.is_(None)).first()
+    target = (
+        db.query(models.User)
+        .filter(models.User.id == user_id, models.User.deleted_at.is_(None))
+        .first()
+    )
     if target is None:
         raise HTTPException(status_code=404, detail="Пользователь не найден")
     exists = db.query(models.UserBlock).filter_by(blocker_id=current_user.id, blocked_id=user_id).first()
