@@ -124,9 +124,9 @@ def test_pin_unpin_and_delete_chat(client):
     assert response.json()["is_pinned"] is True
 
     rows = chats(client, alice)
-    assert rows[0]["is_favorites"] is True
-    assert [chat["id"] for chat in rows[1:3]] == [first_chat, second_chat]
-    assert rows[1]["is_pinned"] is True
+    assert [chat["id"] for chat in rows[:3]] == [first_chat, second_chat, -1]
+    assert rows[0]["is_pinned"] is True
+    assert rows[2]["is_favorites"] is True
     assert rows[2]["is_pinned"] is False
 
     # Закрепление личное: у собеседника порядок не изменился.
@@ -168,6 +168,39 @@ def test_pin_unpin_and_delete_chat(client):
     restored = chat_row(client, alice, first_chat)
     assert restored is not None
     assert restored["last_message"] == "Чат вернулся"
+
+
+def test_favorites_can_be_pinned_and_unpinned_like_a_chat(client):
+    alice = register_and_login(client, "pins_favorites_alice")
+    bob = register_and_login(client, "pins_favorites_bob")
+    chat_id = create_chat(client, alice, bob)
+    send(client, bob, chat_id, "Обычное сообщение")
+
+    rows = chats(client, alice)
+    assert rows[-1]["id"] == -1
+    assert rows[-1]["is_favorites"] is True
+    assert rows[-1]["is_pinned"] is False
+
+    pinned = client.post(
+        "/api/chats/-1/pin",
+        headers=auth(alice["access_token"]),
+    )
+    assert pinned.status_code == 200, pinned.text
+    assert pinned.json()["is_pinned"] is True
+    assert chats(client, alice)[0]["id"] == -1
+
+    # Закрепление «Избранного» персональное.
+    assert chat_row(client, bob, -1)["is_pinned"] is False
+
+    unpinned = client.delete(
+        "/api/chats/-1/pin",
+        headers=auth(alice["access_token"]),
+    )
+    assert unpinned.status_code == 200, unpinned.text
+    assert unpinned.json()["is_pinned"] is False
+    rows = chats(client, alice)
+    assert rows[-1]["id"] == -1
+    assert rows[-1]["is_pinned"] is False
 
 
 def test_pin_message_and_replace_pin(client):

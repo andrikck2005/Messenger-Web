@@ -28,6 +28,8 @@ CREATE TABLE users (
     is_banned BOOLEAN NOT NULL DEFAULT FALSE,
     ban_reason TEXT DEFAULT NULL,
     banned_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+    favorites_is_pinned BOOLEAN NOT NULL DEFAULT FALSE,
+    favorites_pinned_at TIMESTAMP DEFAULT NULL,
     -- На уровне базы дополнительно держим префикс и непустые значения.
     -- Набор символов проверяет backend/validation.py.
     CONSTRAINT users_username_prefix CHECK (username LIKE '@%'),

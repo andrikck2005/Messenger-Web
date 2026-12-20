@@ -214,6 +214,8 @@ def list_chats(db: Session, user: models.User) -> schemas.ChatListResponse:
             id=FAVORITES_CHAT_ID,
             title=FAVORITES_TITLE,
             is_favorites=True,
+            is_pinned=bool(user.favorites_is_pinned),
+            pinned_at=user.favorites_pinned_at,
             last_message=(
                 _message_preview(
                     last_favorite.text,
@@ -234,6 +236,9 @@ def list_chats(db: Session, user: models.User) -> schemas.ChatListResponse:
         for row in db.query(models.Contact.contact_user_id).filter(models.Contact.user_id == user.id).all()
     }
     unread_by_chat = _unread_counts(db, user.id)
+    activity_by_chat = {
+        FAVORITES_CHAT_ID: last_favorite.created_at if last_favorite else None,
+    }
 
     last_msg = aliased(models.Message)
     rows = (
@@ -283,6 +288,7 @@ def list_chats(db: Session, user: models.User) -> schemas.ChatListResponse:
         pinned_at,
         is_muted,
     ) in rows:
+        activity_by_chat[chat.id] = last_at or chat.created_at
         title = chat.name
         peer_id = None
         peer_username = None
@@ -337,6 +343,20 @@ def list_chats(db: Session, user: models.User) -> schemas.ChatListResponse:
             )
         )
 
+    # «Избранное» участвует в общей сортировке: закреплённые идут первыми,
+    # остальные — по активности. Без сообщений папка окажется внизу.
+    chats.sort(
+        key=lambda chat: (
+            bool(chat.is_pinned),
+            chat.pinned_at.timestamp() if chat.pinned_at else float("-inf"),
+            (
+                activity_by_chat[chat.id].timestamp()
+                if activity_by_chat.get(chat.id)
+                else float("-inf")
+            ),
+        ),
+        reverse=True,
+    )
     return schemas.ChatListResponse(chats=chats)
 
 
@@ -568,7 +588,7 @@ def search_chats(
 def _require_member_row(db: Session, user: models.User, chat_id: int) -> models.ChatMember:
     """Строка членства текущего пользователя. По ней хранятся закрепление и скрытие."""
     if is_favorites(chat_id):
-        raise HTTPException(status_code=400, detail="«Избранное» нельзя закрепить или удалить")
+        raise HTTPException(status_code=400, detail="«Избранное» нельзя удалить или отключить уведомления")
     member = (
         db.query(models.ChatMember)
         .filter(
@@ -589,6 +609,17 @@ def set_chat_pinned(
     pinned: bool,
 ) -> schemas.ChatPinResponse:
     """Закрепляет или открепляет чат только у текущего пользователя."""
+    if is_favorites(chat_id):
+        user.favorites_is_pinned = bool(pinned)
+        user.favorites_pinned_at = datetime.utcnow() if pinned else None
+        db.commit()
+        db.refresh(user)
+        return schemas.ChatPinResponse(
+            chat_id=chat_id,
+            is_pinned=bool(user.favorites_is_pinned),
+            pinned_at=user.favorites_pinned_at,
+        )
+
     member = _require_member_row(db, user, chat_id)
     member.is_pinned = bool(pinned)
     member.pinned_at = datetime.utcnow() if pinned else None

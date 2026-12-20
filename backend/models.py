@@ -33,6 +33,9 @@ class User(Base):
     is_banned = Column(Boolean, nullable=False, default=False)
     ban_reason = Column(Text, nullable=True)
     banned_at = Column(DateTime(timezone=True), nullable=True)
+    # Закрепление виртуального чата «Избранное» — персональная настройка.
+    favorites_is_pinned = Column(Boolean, nullable=False, default=False)
+    favorites_pinned_at = Column(DateTime, nullable=True)
 
 
 class AccountDeletionJob(Base):
