@@ -80,3 +80,9 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user
+
+
+def get_active_user(user: models.User = Depends(get_current_user)) -> models.User:
+    if user.is_banned:
+        raise HTTPException(status_code=403, detail={"code": "ACCOUNT_BANNED", "reason": user.ban_reason or "Причина не указана"})
+    return user

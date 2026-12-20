@@ -30,6 +30,9 @@ class User(Base):
     # и не 파괴ть историю групповチャтов (сообщения остаются, автор — «Удалённый пользователь»).
     deleted_at = Column(DateTime(timezone=True), nullable=True, index=True)
     deleted_reason = Column(Text, nullable=True)
+    is_banned = Column(Boolean, nullable=False, default=False)
+    ban_reason = Column(Text, nullable=True)
+    banned_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class AccountDeletionJob(Base):
@@ -183,3 +186,11 @@ class WebPushSubscription(Base):
     auth = Column(Text, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class UserBlock(Base):
+    """Личная блокировка входящих личных сообщений."""
+    __tablename__ = "user_blocks"
+    blocker_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    blocked_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    created_at = Column(DateTime(timezone=True), default=datetime.utcnow, nullable=False)
