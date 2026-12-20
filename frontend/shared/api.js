@@ -20,6 +20,58 @@ function localizeErrorMessage(message) {
         .replace("Nickname: только", "Имя: только");
 }
 
+async function createVideoThumbnail(file) {
+    const objectUrl = URL.createObjectURL(file);
+    const video = document.createElement("video");
+    video.preload = "auto";
+    video.muted = true;
+    video.playsInline = true;
+    video.src = objectUrl;
+
+    try {
+        await new Promise((resolve, reject) => {
+            video.addEventListener("loadedmetadata", resolve, { once: true });
+            video.addEventListener("error", () => reject(new Error("Не удалось прочитать видео")), { once: true });
+        });
+        if (!video.videoWidth || !video.videoHeight) {
+            throw new Error("Не удалось получить превью видео");
+        }
+        const targetTime = Math.min(0.15, Math.max(0, (video.duration || 0) * 0.03));
+        if (targetTime > 0) {
+            await new Promise((resolve, reject) => {
+                video.addEventListener("seeked", resolve, { once: true });
+                video.addEventListener("error", () => reject(new Error("Не удалось подготовить превью видео")), { once: true });
+                video.currentTime = targetTime;
+            });
+        } else {
+            await new Promise((resolve, reject) => {
+                if (video.readyState >= 2) return resolve();
+                video.addEventListener("loadeddata", resolve, { once: true });
+                video.addEventListener("error", () => reject(new Error("Не удалось подготовить превью видео")), { once: true });
+            });
+        }
+
+        const scale = Math.min(1, 640 / video.videoWidth);
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+        canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Не удалось создать превью видео");
+        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        return await new Promise((resolve, reject) => {
+            canvas.toBlob(
+                (blob) => blob ? resolve(blob) : reject(new Error("Не удалось сохранить превью видео")),
+                "image/jpeg",
+                0.82
+            );
+        });
+    } finally {
+        video.removeAttribute("src");
+        video.load();
+        URL.revokeObjectURL(objectUrl);
+    }
+}
+
 export const API = {
     async request(url, options = {}) {
         // auth: false — запрос без токена (вход и регистрация): чужой 401
@@ -388,6 +440,37 @@ export const API = {
             Realtime.markSeen(msg.id);
             return msg;
         });
+    },
+
+    // Обычная музыка: файл хранится отдельно от голосовых сообщений.
+    uploadMusic(chatId, file, replyToId = null) {
+        const form = new FormData();
+        form.append("chat_id", chatId);
+        form.append("file", file, file.name || "audio");
+        if (replyToId) form.append("reply_to_id", replyToId);
+        return this.request("/api/messages/music", {
+            method: "POST",
+            body: form
+        }).then((msg) => {
+            Realtime.markSeen(msg.id);
+            return msg;
+        });
+    },
+
+    // Видео получает небольшой JPEG-кадр для отображения в истории без загрузки ролика.
+    async uploadVideo(chatId, file, replyToId = null) {
+        const thumbnail = await createVideoThumbnail(file);
+        const form = new FormData();
+        form.append("chat_id", chatId);
+        form.append("file", file, file.name || "video");
+        form.append("thumbnail", thumbnail, "video-thumbnail.jpg");
+        if (replyToId) form.append("reply_to_id", replyToId);
+        const msg = await this.request("/api/messages/video", {
+            method: "POST",
+            body: form
+        });
+        Realtime.markSeen(msg.id);
+        return msg;
     },
 
     uploadAvatar(file) {
