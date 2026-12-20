@@ -1679,7 +1679,7 @@ def _insert_message(
     reply_to_nickname: str | None = None,
     reply_to_text: str | None = None,
     forwarded_from_nickname: str | None = None,
- ) -> models.Message:
+) -> models.Message:
     ensure_private_message_allowed(db, user, chat_id)
     urls = [url for url in media_urls or [] if url]
     if not urls and media_url:
