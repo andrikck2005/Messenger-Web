@@ -39,6 +39,9 @@ jobs:
       - name: Lint
         run: ruff check . --output-format=github
 
+      - name: Format diff
+        run: ruff format --diff .
+
       - name: Format check
         run: ruff format --check .
 
