@@ -592,7 +592,6 @@ export const Settings = {
 
         for (const account of accounts) {
             const active = account.user_id === activeId;
-            const expired = !active && Accounts.isExpired(account);
             const displayName = account.nickname || account.username || "Без имени";
             const username = String(account.username || "").replace(/^@/, "");
 
@@ -615,8 +614,6 @@ export const Settings = {
 
             if (active) {
                 main.appendChild(UI.el("span", "settings-account-badge", "Активный"));
-            } else if (expired) {
-                main.appendChild(UI.el("span", "settings-account-badge expired", "Истекла"));
             } else {
                 const arrow = UI.el("span", "settings-account-arrow", "›");
                 arrow.setAttribute("aria-hidden", "true");
@@ -645,20 +642,11 @@ export const Settings = {
         const account = Accounts.get(userId);
         if (!account) return;
 
-        if (Accounts.isExpired(account)) {
-            UI.toast("Сессия истекла — войдите заново");
-            const username = String(account.username || "").replace(/^@/, "");
-            const query = username ? `?user=${encodeURIComponent(username)}` : "";
-            window.location.href = `${PATHS.LOGIN}${query}`;
-            return;
-        }
-
         if (!Accounts.activate(userId)) {
             UI.toast("Не удалось переключить аккаунт");
             return;
         }
-        // Перезагрузка пересоздаёт WebSocket, присутствие и push уже под
-        // новым токеном — так переключение остаётся мгновенным и надёжным.
+        // Перезагрузка пересоздаёт WebSocket и обновляет выбранный аккаунт.
         window.location.replace(Session.homePath());
     },
 

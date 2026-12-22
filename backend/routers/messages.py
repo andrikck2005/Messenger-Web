@@ -461,17 +461,14 @@ async def upload_music(
         raise HTTPException(status_code=413, detail="Файл больше 500 МБ")
     content_type = (file.content_type or "").lower()
     if content_type and not (
-        content_type.startswith("audio/")
-        or content_type in ("application/octet-stream", "application/ogg")
+        content_type.startswith("audio/") or content_type in ("application/octet-stream", "application/ogg")
     ):
         raise HTTPException(status_code=400, detail="Можно отправлять только аудиофайлы")
 
     music_name = media.sanitize_upload_filename(file.filename, "audio")
     await file.seek(0)
     try:
-        music_url, music_size = await run_in_threadpool(
-            media.save_media_stream, file.file, "music"
-        )
+        music_url, music_size = await run_in_threadpool(media.save_media_stream, file.file, "music")
     except media.UploadTooLargeError as error:
         raise HTTPException(status_code=413, detail=str(error))
     except media.InvalidMediaError as error:
@@ -480,8 +477,14 @@ async def upload_music(
     def save():
         try:
             result = services.create_music_message(
-                db, current_user, chat_id, music_url, music_name,
-                music_size, caption, reply_to_id,
+                db,
+                current_user,
+                chat_id,
+                music_url,
+                music_name,
+                music_size,
+                caption,
+                reply_to_id,
             )
         except Exception:
             media.delete_music(music_url)
@@ -494,8 +497,11 @@ async def upload_music(
     background_tasks.add_task(
         push.notify_new_message,
         [user_id for user_id in recipients if user_id != current_user.id],
-        chat_id, result.sender_nickname or current_user.nickname,
-        result.text or "Музыка", None, result.id,
+        chat_id,
+        result.sender_nickname or current_user.nickname,
+        result.text or "Музыка",
+        None,
+        result.id,
     )
     return result
 
@@ -519,28 +525,21 @@ async def upload_video(
     if file.size is not None and file.size > media.MAX_MEDIA_FILE_SIZE:
         raise HTTPException(status_code=413, detail="Файл больше 500 МБ")
     content_type = (file.content_type or "").lower()
-    if content_type and not (
-        content_type.startswith("video/")
-        or content_type == "application/octet-stream"
-    ):
+    if content_type and not (content_type.startswith("video/") or content_type == "application/octet-stream"):
         raise HTTPException(status_code=400, detail="Можно отправлять только видеофайлы")
 
     video_name = media.sanitize_upload_filename(file.filename, "video")
     thumbnail_data = await _read_image_upload(thumbnail)
     await file.seek(0)
     try:
-        video_url, video_size = await run_in_threadpool(
-            media.save_media_stream, file.file, "video"
-        )
+        video_url, video_size = await run_in_threadpool(media.save_media_stream, file.file, "video")
     except media.UploadTooLargeError as error:
         raise HTTPException(status_code=413, detail=str(error))
     except media.InvalidMediaError as error:
         raise HTTPException(status_code=400, detail=str(error))
 
     try:
-        video_thumbnail_url = await run_in_threadpool(
-            media.save_video_thumbnail, *thumbnail_data
-        )
+        video_thumbnail_url = await run_in_threadpool(media.save_video_thumbnail, *thumbnail_data)
     except Exception:
         media.delete_video(video_url)
         raise
@@ -548,8 +547,15 @@ async def upload_video(
     def save():
         try:
             result = services.create_video_message(
-                db, current_user, chat_id, video_url, video_name,
-                video_size, video_thumbnail_url, caption, reply_to_id,
+                db,
+                current_user,
+                chat_id,
+                video_url,
+                video_name,
+                video_size,
+                video_thumbnail_url,
+                caption,
+                reply_to_id,
             )
         except Exception:
             media.delete_video(video_url)
@@ -563,8 +569,11 @@ async def upload_video(
     background_tasks.add_task(
         push.notify_new_message,
         [user_id for user_id in recipients if user_id != current_user.id],
-        chat_id, result.sender_nickname or current_user.nickname,
-        result.text or "Видео", None, result.id,
+        chat_id,
+        result.sender_nickname or current_user.nickname,
+        result.text or "Видео",
+        None,
+        result.id,
     )
     return result
 

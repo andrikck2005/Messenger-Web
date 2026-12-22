@@ -58,6 +58,7 @@ class UploadTooLargeError(ValueError):
 class InvalidMediaError(ValueError):
     """Содержимое файла не соответствует поддерживаемому типу."""
 
+
 # content-type от клиента легко подделать, поэтому формат определяем по первым
 # байтам файла, а имя генерируем сами: в filename могло прийти что угодно,
 # вроде "../../app.py".
