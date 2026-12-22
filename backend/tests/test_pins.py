@@ -72,13 +72,13 @@ def register_and_login(client: TestClient, username: str) -> dict:
 
 
 def auth(token: str) -> dict:
-    return {"Authorization": f"Bearer {token}"}
+    return {"X-User-ID": str(token)}
 
 
 def create_chat(client: TestClient, user: dict, peer: dict) -> int:
     response = client.post(
         "/api/chats",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
         json={"username": peer["username"].lstrip("@")},
     )
     assert response.status_code == 200, response.text
@@ -88,7 +88,7 @@ def create_chat(client: TestClient, user: dict, peer: dict) -> int:
 def send(client: TestClient, user: dict, chat_id: int, text: str) -> dict:
     response = client.post(
         "/api/messages",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
         json={"chat_id": chat_id, "text": text},
     )
     assert response.status_code == 200, response.text
@@ -96,7 +96,7 @@ def send(client: TestClient, user: dict, chat_id: int, text: str) -> dict:
 
 
 def chats(client: TestClient, user: dict) -> list[dict]:
-    response = client.get("/api/chats", headers=auth(user["access_token"]))
+    response = client.get("/api/chats", headers=auth(user["user_id"]))
     assert response.status_code == 200, response.text
     return response.json()["chats"]
 
@@ -118,7 +118,7 @@ def test_pin_unpin_and_delete_chat(client):
 
     response = client.post(
         f"/api/chats/{first_chat}/pin",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert response.status_code == 200, response.text
     assert response.json()["is_pinned"] is True
@@ -134,22 +134,22 @@ def test_pin_unpin_and_delete_chat(client):
 
     response = client.delete(
         f"/api/chats/{first_chat}/pin",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert response.status_code == 200, response.text
     assert response.json()["is_pinned"] is False
     assert chat_row(client, alice, first_chat)["is_pinned"] is False
 
     # «Избранное» удалять нельзя, а несуществующий чат — 404.
-    assert client.delete("/api/chats/-1", headers=auth(alice["access_token"])).status_code == 400
+    assert client.delete("/api/chats/-1", headers=auth(alice["user_id"])).status_code == 400
     assert (
-        client.delete(f"/api/chats/{first_chat + second_chat + 1000}", headers=auth(alice["access_token"])).status_code
+        client.delete(f"/api/chats/{first_chat + second_chat + 1000}", headers=auth(alice["user_id"])).status_code
         == 404
     )
 
     response = client.delete(
         f"/api/chats/{first_chat}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert response.status_code == 204, response.text
     assert chat_row(client, alice, first_chat) is None
@@ -158,7 +158,7 @@ def test_pin_unpin_and_delete_chat(client):
     assert chat_row(client, bob, first_chat) is not None
     history = client.get(
         f"/api/messages/{first_chat}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert history.status_code == 200, history.text
     assert len(history.json()) == 2
@@ -183,7 +183,7 @@ def test_favorites_can_be_pinned_and_unpinned_like_a_chat(client):
 
     pinned = client.post(
         "/api/chats/-1/pin",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert pinned.status_code == 200, pinned.text
     assert pinned.json()["is_pinned"] is True
@@ -194,7 +194,7 @@ def test_favorites_can_be_pinned_and_unpinned_like_a_chat(client):
 
     unpinned = client.delete(
         "/api/chats/-1/pin",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert unpinned.status_code == 200, unpinned.text
     assert unpinned.json()["is_pinned"] is False
@@ -213,14 +213,14 @@ def test_pin_message_and_replace_pin(client):
 
     response = client.post(
         f"/api/messages/{second['id']}/pin",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert response.status_code == 200, response.text
     assert response.json()["is_pinned"] is True
 
     pinned = client.get(
         f"/api/chats/{chat_id}/pinned",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
     assert pinned.status_code == 200, pinned.text
     assert pinned.json()["message"]["id"] == second["id"]
@@ -229,20 +229,20 @@ def test_pin_message_and_replace_pin(client):
     # Новое закрепление автоматически снимает предыдущее.
     response = client.post(
         f"/api/messages/{first['id']}/pin",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
     assert response.status_code == 200, response.text
     assert response.json()["is_pinned"] is True
 
     pinned = client.get(
         f"/api/chats/{chat_id}/pinned",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     ).json()["message"]
     assert pinned["id"] == first["id"]
 
     history = client.get(
         f"/api/messages/{chat_id}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     ).json()
     by_id = {row["id"]: row for row in history}
     assert by_id[first["id"]]["is_pinned"] is True
@@ -250,14 +250,14 @@ def test_pin_message_and_replace_pin(client):
 
     response = client.delete(
         f"/api/messages/{first['id']}/pin",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert response.status_code == 200, response.text
     assert response.json()["is_pinned"] is False
     assert (
         client.get(
             f"/api/chats/{chat_id}/pinned",
-            headers=auth(alice["access_token"]),
+            headers=auth(alice["user_id"]),
         ).json()["message"]
         is None
     )
@@ -272,21 +272,21 @@ def test_deleted_pinned_message_disappears(client):
     assert (
         client.post(
             f"/api/messages/{message['id']}/pin",
-            headers=auth(alice["access_token"]),
+            headers=auth(alice["user_id"]),
         ).status_code
         == 200
     )
     assert (
         client.delete(
             f"/api/messages/{message['id']}",
-            headers=auth(bob["access_token"]),
+            headers=auth(bob["user_id"]),
         ).status_code
         == 200
     )
 
     pinned = client.get(
         f"/api/chats/{chat_id}/pinned",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert pinned.status_code == 200, pinned.text
     assert pinned.json()["message"] is None
@@ -295,7 +295,7 @@ def test_deleted_pinned_message_disappears(client):
     assert (
         client.post(
             f"/api/messages/{message['id']}/pin",
-            headers=auth(alice["access_token"]),
+            headers=auth(alice["user_id"]),
         ).status_code
         == 400
     )
@@ -307,7 +307,7 @@ def test_channel_pin_only_for_owner(client):
 
     created = client.post(
         "/api/chats/channels",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"name": "Закрепы"},
     )
     assert created.status_code == 200, created.text
@@ -315,7 +315,7 @@ def test_channel_pin_only_for_owner(client):
 
     response = client.post(
         f"/api/chats/{channel_id}/subscribe",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
     assert response.status_code == 200, response.text
 
@@ -323,21 +323,21 @@ def test_channel_pin_only_for_owner(client):
     assert (
         client.post(
             f"/api/messages/{post['id']}/pin",
-            headers=auth(bob["access_token"]),
+            headers=auth(bob["user_id"]),
         ).status_code
         == 403
     )
 
     response = client.post(
         f"/api/messages/{post['id']}/pin",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert response.status_code == 200, response.text
     assert response.json()["is_pinned"] is True
 
     pinned = client.get(
         f"/api/chats/{channel_id}/pinned",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
     assert pinned.status_code == 200, pinned.text
     assert pinned.json()["message"]["id"] == post["id"]
@@ -349,14 +349,14 @@ def test_pin_message_in_favorites(client):
 
     response = client.post(
         f"/api/messages/{note['id']}/pin",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert response.status_code == 200, response.text
     assert response.json()["is_pinned"] is True
 
     pinned = client.get(
         "/api/chats/-1/pinned",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert pinned.status_code == 200, pinned.text
     assert pinned.json()["message"]["id"] == note["id"]
@@ -364,7 +364,7 @@ def test_pin_message_in_favorites(client):
 
     unpinned = client.delete(
         f"/api/messages/{note['id']}/pin",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert unpinned.status_code == 200, unpinned.text
     assert unpinned.json()["is_pinned"] is False

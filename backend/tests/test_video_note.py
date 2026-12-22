@@ -78,13 +78,13 @@ def register_and_login(client: TestClient, username: str) -> dict:
 
 
 def auth(token: str) -> dict:
-    return {"Authorization": f"Bearer {token}"}
+    return {"X-User-ID": str(token)}
 
 
 def create_chat(client: TestClient, user: dict, peer: dict) -> int:
     response = client.post(
         "/api/chats",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
         json={"username": peer["username"].lstrip("@")},
     )
     assert response.status_code == 200, response.text
@@ -106,7 +106,7 @@ def upload_video_note(
         data["reply_to_id"] = str(reply_to_id)
     return client.post(
         "/api/messages/video-note",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
         data=data,
         files={"file": ("video_note.webm", payload, content_type)},
     )
@@ -133,7 +133,7 @@ def test_upload_video_note_creates_message_and_saves_file(client, tmp_path):
 
     history = client.get(
         f"/api/messages/{chat_id}",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
     assert history.status_code == 200, history.text
     rows = history.json()
@@ -141,7 +141,7 @@ def test_upload_video_note_creates_message_and_saves_file(client, tmp_path):
     assert rows[0]["video_note_url"] == body["video_note_url"]
     assert rows[0]["video_note_duration"] == 12
 
-    chats = client.get("/api/chats", headers=auth(bob["access_token"]))
+    chats = client.get("/api/chats", headers=auth(bob["user_id"]))
     assert chats.status_code == 200, chats.text
     chat = next(row for row in chats.json()["chats"] if row["id"] == chat_id)
     assert chat["last_message"] == "📹 Видеосообщение"
@@ -212,7 +212,7 @@ def test_video_note_reply_forward_and_delete(client):
     other_chat = create_chat(client, alice, carol)
     forwarded = client.post(
         "/api/messages/forward",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"message_ids": [original["id"]], "chat_ids": [other_chat]},
     )
     assert forwarded.status_code == 200, forwarded.text
@@ -223,13 +223,13 @@ def test_video_note_reply_forward_and_delete(client):
 
     removed = client.delete(
         f"/api/messages/{original['id']}",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
     assert removed.status_code == 200, removed.text
 
     history = client.get(
         f"/api/messages/{chat_id}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert history.status_code == 200, history.text
     tombstone = next(row for row in history.json() if row["id"] == original["id"])

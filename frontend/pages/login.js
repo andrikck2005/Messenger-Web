@@ -21,12 +21,8 @@ const LoginPage = {
         const params = new URLSearchParams(window.location.search);
         // Если сессия уже есть, страница открыта для добавления аккаунта:
         // текущий аккаунт остаётся активным до успешного входа.
-        this.addMode = Boolean(Session.token());
+        this.addMode = Session.hasAccount();
         this.setupAddMode();
-
-        if (params.get("expired") === "1") {
-            this.showNotice("Сессия истекла. Войдите снова — остальные аккаунты сохранены.");
-        }
 
         const prefill = params.get("user");
         if (prefill) {
@@ -76,7 +72,6 @@ const LoginPage = {
 
         for (const account of accounts) {
             const active = this.addMode && account.user_id === activeId;
-            const expired = !active && Accounts.isExpired(account);
             const displayName = account.nickname || account.username || "Без имени";
             const username = String(account.username || "").replace(/^@/, "");
 
@@ -96,8 +91,8 @@ const LoginPage = {
 
             const status = UI.el(
                 "span",
-                `auth-account-status${expired ? " expired" : ""}`,
-                active ? "Активный" : expired ? "Истекла" : "Войти"
+                "auth-account-status",
+                active ? "Активный" : "Войти"
             );
             main.appendChild(status);
             main.onclick = () => this.openAccount(account);
@@ -125,17 +120,6 @@ const LoginPage = {
     openAccount(account) {
         if (this.addMode && account.user_id === Accounts.activeId()) {
             window.location.replace(Session.homePath());
-            return;
-        }
-
-        // Токен протух — не отправляем его на сервер, а сразу просим пароль.
-        if (Accounts.isExpired(account)) {
-            this.setMode("login");
-            document.getElementById("username").value =
-                String(account.username || "").replace(/^@/, "");
-            document.getElementById("password").value = "";
-            document.getElementById("password").focus();
-            this.showNotice("Сессия истекла — введите пароль, чтобы войти снова.");
             return;
         }
 

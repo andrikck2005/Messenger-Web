@@ -74,7 +74,7 @@ def register_and_login(client: TestClient, username: str) -> dict:
 
 
 def auth(token: str) -> dict:
-    return {"Authorization": f"Bearer {token}"}
+    return {"X-User-ID": str(token)}
 
 
 def upload(client: TestClient, token: str, content: bytes = PNG_BYTES, **kwargs):
@@ -93,10 +93,10 @@ def upload(client: TestClient, token: str, content: bytes = PNG_BYTES, **kwargs)
 
 def test_upload_wallpaper_saves_file_and_returns_url(client, tmp_path):
     user = register_and_login(client, "wallpaper_user")
-    before = client.get("/api/me", headers=auth(user["access_token"]))
+    before = client.get("/api/me", headers=auth(user["user_id"]))
     assert before.status_code == 200
 
-    response = upload(client, user["access_token"])
+    response = upload(client, user["user_id"])
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["url"].startswith("/uploads/wallpapers/")
@@ -106,7 +106,7 @@ def test_upload_wallpaper_saves_file_and_returns_url(client, tmp_path):
     assert (tmp_path / "wallpapers" / filename).is_file()
 
     # База не меняется: профиль остаётся прежним, поля обоев в нём нет
-    me = client.get("/api/me", headers=auth(user["access_token"]))
+    me = client.get("/api/me", headers=auth(user["user_id"]))
     assert me.status_code == 200
     profile = me.json()
     assert profile == before.json()
@@ -127,7 +127,7 @@ def test_upload_wallpaper_rejects_bad_type_and_size(client):
 
     not_image = client.post(
         "/api/accounts/wallpaper",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
         files={"file": ("note.txt", b"hello", "text/plain")},
     )
     assert not_image.status_code == 400
@@ -135,7 +135,7 @@ def test_upload_wallpaper_rejects_bad_type_and_size(client):
     # content-type подделан, но содержимое не картинка
     spoofed = upload(
         client,
-        user["access_token"],
+        user["user_id"],
         b"not an image at all",
         content_type="image/png",
     )
@@ -143,7 +143,7 @@ def test_upload_wallpaper_rejects_bad_type_and_size(client):
 
     too_big = upload(
         client,
-        user["access_token"],
+        user["user_id"],
         b"\x89PNG\r\n\x1a\n" + b"x" * (media.MAX_WALLPAPER_SIZE + 1),
     )
     assert too_big.status_code == 413
@@ -153,7 +153,7 @@ def test_upload_wallpaper_accepts_webp(client, tmp_path):
     user = register_and_login(client, "wallpaper_webp")
     webp = b"RIFF" + b"\x00\x00\x00\x00" + b"WEBP" + b"data"
 
-    response = upload(client, user["access_token"], webp, content_type="image/webp")
+    response = upload(client, user["user_id"], webp, content_type="image/webp")
     assert response.status_code == 200, response.text
     url = response.json()["url"]
     assert url.endswith(".webp")
@@ -163,8 +163,8 @@ def test_upload_wallpaper_accepts_webp(client, tmp_path):
 def test_each_upload_gets_its_own_file(client, tmp_path):
     user = register_and_login(client, "wallpaper_many")
 
-    first = upload(client, user["access_token"])
-    second = upload(client, user["access_token"], PNG_BYTES + b"second")
+    first = upload(client, user["user_id"])
+    second = upload(client, user["user_id"], PNG_BYTES + b"second")
     assert first.status_code == 200
     assert second.status_code == 200
     assert first.json()["url"] != second.json()["url"]

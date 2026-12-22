@@ -63,13 +63,13 @@ def register_and_login(client: TestClient, username: str) -> dict:
 
 
 def auth(token: str) -> dict[str, str]:
-    return {"Authorization": f"Bearer {token}"}
+    return {"X-User-ID": str(token)}
 
 
 def create_private_chat(client: TestClient, user: dict, peer: dict) -> int:
     res = client.post(
         "/api/chats",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
         json={"username": peer["username"].lstrip("@")},
     )
     assert res.status_code == 200, res.text
@@ -79,7 +79,7 @@ def create_private_chat(client: TestClient, user: dict, peer: dict) -> int:
 def create_group(client: TestClient, user: dict, name: str, user_ids: list[int]) -> int:
     res = client.post(
         "/api/chats/group",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
         json={"name": name, "user_ids": user_ids},
     )
     assert res.status_code == 200, res.text
@@ -89,7 +89,7 @@ def create_group(client: TestClient, user: dict, name: str, user_ids: list[int])
 def send(client: TestClient, user: dict, chat_id: int, text: str) -> dict:
     res = client.post(
         "/api/messages",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
         json={"chat_id": chat_id, "text": text},
     )
     assert res.status_code == 200, res.text
@@ -97,7 +97,7 @@ def send(client: TestClient, user: dict, chat_id: int, text: str) -> dict:
 
 
 def history(client: TestClient, user: dict, chat_id: int) -> list[dict]:
-    res = client.get(f"/api/messages/{chat_id}", headers=auth(user["access_token"]))
+    res = client.get(f"/api/messages/{chat_id}", headers=auth(user["user_id"]))
     assert res.status_code == 200, res.text
     return res.json()
 
@@ -105,7 +105,7 @@ def history(client: TestClient, user: dict, chat_id: int) -> list[dict]:
 def mark_delivered(client: TestClient, user: dict, chat_id: int, message_id: int) -> None:
     res = client.post(
         f"/api/chats/{chat_id}/delivered",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
         json={"message_id": message_id},
     )
     assert res.status_code == 200, res.text
@@ -114,14 +114,14 @@ def mark_delivered(client: TestClient, user: dict, chat_id: int, message_id: int
 def mark_read(client: TestClient, user: dict, chat_id: int, message_id: int) -> None:
     res = client.post(
         f"/api/chats/{chat_id}/read",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
         json={"message_id": message_id},
     )
     assert res.status_code == 200, res.text
 
 
 def get_readers(client: TestClient, user: dict, message_id: int):
-    return client.get(f"/api/messages/{message_id}/readers", headers=auth(user["access_token"]))
+    return client.get(f"/api/messages/{message_id}/readers", headers=auth(user["user_id"]))
 
 
 def test_private_chat_readers_and_sender_only_access(client: TestClient):
@@ -176,7 +176,7 @@ def test_private_chat_readers_and_sender_only_access(client: TestClient):
     # Правка сохраняет актуальный статус и число прочитавших
     edited = client.patch(
         f"/api/messages/{msg['id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"text": "Привет, Боб!"},
     )
     assert edited.status_code == 200, edited.text
@@ -230,7 +230,7 @@ def test_new_member_counts_for_older_messages_after_read(client: TestClient):
 
     added = client.post(
         f"/api/chats/{chat_id}/members",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"user_id": dave["user_id"]},
     )
     assert added.status_code == 200, added.text
@@ -268,13 +268,13 @@ def test_websocket_receipt_event_contains_member_receipts(client: TestClient):
     send(client, alice, chat_id, "Старое")
     added = client.post(
         f"/api/chats/{chat_id}/members",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"user_id": dave["user_id"]},
     )
     assert added.status_code == 200
     new_msg = send(client, alice, chat_id, "Новое")
 
-    with client.websocket_connect(f"/ws/{alice['user_id']}?token={alice['access_token']}") as sock:
+    with client.websocket_connect(f"/ws/{alice['user_id']}") as sock:
         assert sock.receive_json()["type"] == "presence"
 
         mark_read(client, dave, chat_id, new_msg["id"])
@@ -304,7 +304,7 @@ def test_removed_member_and_deleted_account_are_excluded(client: TestClient):
     # Вышедший/удалённый из группы участник пропадает из списка
     removed = client.delete(
         f"/api/chats/{chat_id}/members/{bob['user_id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert removed.status_code == 204
     after_remove = get_readers(client, alice, msg["id"]).json()
@@ -312,7 +312,7 @@ def test_removed_member_and_deleted_account_are_excluded(client: TestClient):
     assert [r["id"] for r in after_remove["readers"]] == [carol["user_id"]]
 
     # Удалённый аккаунт скрывается из списка прочитавших и счётчика
-    deleted_acc = client.post("/api/account/delete", headers=auth(carol["access_token"]))
+    deleted_acc = client.post("/api/account/delete", headers=auth(carol["user_id"]))
     assert deleted_acc.status_code == 200
     after_account_delete = get_readers(client, alice, msg["id"]).json()
     assert after_account_delete["total_eligible"] == 0
@@ -329,7 +329,7 @@ def test_readers_rejected_for_deleted_message_favorites_channel_and_missing(clie
 
     msg = send(client, alice, chat_id, "Удалю")
     mark_read(client, bob, chat_id, msg["id"])
-    deleted = client.delete(f"/api/messages/{msg['id']}", headers=auth(alice["access_token"]))
+    deleted = client.delete(f"/api/messages/{msg['id']}", headers=auth(alice["user_id"]))
     assert deleted.status_code == 200
     assert get_readers(client, alice, msg["id"]).status_code == 400
     tombstone = history(client, alice, chat_id)[0]
@@ -341,7 +341,7 @@ def test_readers_rejected_for_deleted_message_favorites_channel_and_missing(clie
 
     channel = client.post(
         "/api/chats/channels",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"name": "Лента"},
     ).json()
     post = send(client, alice, channel["id"], "Пост")

@@ -76,13 +76,13 @@ def register_and_login(client: TestClient, username: str) -> dict:
 
 
 def auth(token: str) -> dict:
-    return {"Authorization": f"Bearer {token}"}
+    return {"X-User-ID": str(token)}
 
 
 def create_channel(client: TestClient, user: dict, name: str):
     return client.post(
         "/api/chats/channels",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
         json={"name": name},
     )
 
@@ -91,11 +91,11 @@ def channel_catalog(client: TestClient, user: dict, query: str = ""):
     url = "/api/chats/channels"
     if query:
         url += f"?query={query}"
-    return client.get(url, headers=auth(user["access_token"]))
+    return client.get(url, headers=auth(user["user_id"]))
 
 
 def find_chat(client: TestClient, user: dict, chat_id: int):
-    response = client.get("/api/chats", headers=auth(user["access_token"]))
+    response = client.get("/api/chats", headers=auth(user["user_id"]))
     assert response.status_code == 200, response.text
     return next(
         (chat for chat in response.json()["chats"] if chat["id"] == chat_id),
@@ -106,7 +106,7 @@ def find_chat(client: TestClient, user: dict, chat_id: int):
 def send_post(client: TestClient, user: dict, chat_id: int, text: str):
     return client.post(
         "/api/messages",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
         json={"chat_id": chat_id, "text": text},
     )
 
@@ -114,7 +114,7 @@ def send_post(client: TestClient, user: dict, chat_id: int, text: str):
 def history(client: TestClient, user: dict, chat_id: int):
     response = client.get(
         f"/api/messages/{chat_id}",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
     )
     assert response.status_code == 200, response.text
     return response.json()
@@ -154,7 +154,7 @@ def test_create_channel_and_catalog(client):
     # Подписка добавляет канал в список чатов и идемпотентна
     subscribed = client.post(
         f"/api/chats/{channel_id}/subscribe",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
     assert subscribed.status_code == 200, subscribed.text
     assert subscribed.json()["is_subscribed"] is True
@@ -165,7 +165,7 @@ def test_create_channel_and_catalog(client):
 
     again = client.post(
         f"/api/chats/{channel_id}/subscribe",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
     assert again.status_code == 200, again.text
     assert again.json()["members_count"] == 2
@@ -178,13 +178,13 @@ def test_create_channel_and_catalog(client):
     # Владелец не может отписаться от своего канала
     owner_unsubscribe = client.delete(
         f"/api/chats/{channel_id}/subscribe",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert owner_unsubscribe.status_code == 400
 
     unsubscribed = client.delete(
         f"/api/chats/{channel_id}/subscribe",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
     assert unsubscribed.status_code == 200, unsubscribed.text
     assert unsubscribed.json()["is_subscribed"] is False
@@ -197,13 +197,13 @@ def test_create_channel_and_catalog(client):
     # Обычный чат через канальные маршруты недоступен
     private = client.post(
         "/api/chats",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"username": "channel_bob"},
     )
     assert private.status_code == 200, private.text
     not_channel = client.get(
         f"/api/chats/channels/{private.json()['id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert not_channel.status_code == 400
 
@@ -217,7 +217,7 @@ def test_only_owner_posts_and_views_are_unique(client):
     channel_id = channel["id"]
     client.post(
         f"/api/chats/{channel_id}/subscribe",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
 
     # Публикует только владелец, даже если подписчик состоит в канале
@@ -241,7 +241,7 @@ def test_only_owner_posts_and_views_are_unique(client):
     for endpoint in ("delivered", "read"):
         receipt = client.post(
             f"/api/chats/{channel_id}/{endpoint}",
-            headers=auth(bob["access_token"]),
+            headers=auth(bob["user_id"]),
             json={"message_id": post["id"]},
         )
         assert receipt.status_code == 400
@@ -249,7 +249,7 @@ def test_only_owner_posts_and_views_are_unique(client):
     # В канале нельзя отвечать на посты
     reply = client.post(
         "/api/messages",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={
             "chat_id": channel_id,
             "text": "Ответ",
@@ -275,7 +275,7 @@ def test_only_owner_posts_and_views_are_unique(client):
     # Отметка просмотра идемпотентна и возвращает актуальный счётчик
     view = client.post(
         f"/api/messages/{post['id']}/view",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
     assert view.status_code == 200, view.text
     assert view.json() == {"message_id": post["id"], "views_count": 3}
@@ -293,7 +293,7 @@ def test_only_owner_posts_and_views_are_unique(client):
     # У обычного сообщения просмотров нет
     private = client.post(
         "/api/chats",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"username": "channel_post_bob"},
     )
     private_id = private.json()["id"]
@@ -301,7 +301,7 @@ def test_only_owner_posts_and_views_are_unique(client):
     assert private_post.json()["views_count"] == 0
     not_channel_view = client.post(
         f"/api/messages/{private_post.json()['id']}/view",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert not_channel_view.status_code == 400
 
@@ -313,20 +313,20 @@ def test_channel_rename_and_avatar_are_owner_only(client):
     channel_id = create_channel(client, alice, "Старое имя").json()["id"]
     client.post(
         f"/api/chats/{channel_id}/subscribe",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
 
     # Подписчик не управляет каналом
     forbidden = client.patch(
         f"/api/chats/{channel_id}",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
         json={"name": "Чужое имя"},
     )
     assert forbidden.status_code == 403
 
     renamed = client.patch(
         f"/api/chats/{channel_id}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"name": "Новое имя"},
     )
     assert renamed.status_code == 200, renamed.text
@@ -336,14 +336,14 @@ def test_channel_rename_and_avatar_are_owner_only(client):
 
     blank = client.patch(
         f"/api/chats/{channel_id}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"name": "  "},
     )
     assert blank.status_code == 400
 
     uploaded = client.patch(
         f"/api/chats/{channel_id}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         files={"file": ("channel.png", PNG_BYTES, "image/png")},
     )
     assert uploaded.status_code == 200, uploaded.text
@@ -365,10 +365,10 @@ def test_channel_posts_are_published_to_subscribers(client):
     channel_id = create_channel(client, alice, "Онлайн").json()["id"]
     client.post(
         f"/api/chats/{channel_id}/subscribe",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
 
-    url = f"/ws/{bob['user_id']}?token={bob['access_token']}"
+    url = f"/ws/{bob['user_id']}"
     with client.websocket_connect(url) as socket:
         presence = socket.receive_json()
         assert presence["type"] == "presence"
@@ -393,7 +393,7 @@ def test_channel_comments_are_public_and_counted_per_post(client):
 
     created = client.post(
         f"/api/messages/{post['id']}/comments",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
         json={"text": "Первый комментарий"},
     )
     assert created.status_code == 200, created.text
@@ -402,7 +402,7 @@ def test_channel_comments_are_public_and_counted_per_post(client):
 
     second = client.post(
         f"/api/messages/{post['id']}/comments",
-        headers=auth(carol["access_token"]),
+        headers=auth(carol["user_id"]),
         json={"text": "  Второй комментарий  "},
     )
     assert second.status_code == 200
@@ -410,7 +410,7 @@ def test_channel_comments_are_public_and_counted_per_post(client):
 
     listed = client.get(
         f"/api/messages/{post['id']}/comments",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert listed.status_code == 200, listed.text
     assert listed.json()["comments_count"] == 2
@@ -422,19 +422,19 @@ def test_channel_comments_are_public_and_counted_per_post(client):
 
     empty = client.post(
         f"/api/messages/{post['id']}/comments",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
         json={"text": "   "},
     )
     assert empty.status_code == 400
 
     private = client.post(
         "/api/chats",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"username": "channel_comments_bob"},
     ).json()
     private_post = send_post(client, alice, private["id"], "Личное сообщение").json()
     invalid = client.get(
         f"/api/messages/{private_post['id']}/comments",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
     assert invalid.status_code == 404

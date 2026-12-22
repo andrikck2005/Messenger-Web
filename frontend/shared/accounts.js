@@ -1,7 +1,6 @@
 // Реестр аккаунтов на устройстве: список входов и мгновенное переключение.
 //
-// Активные ключи сессии (messenger_token и остальные) остаются прежними,
-// а записи всех аккаунтов лежат рядом в localStorage под ключом
+// Активный user_id и записи всех аккаунтов лежат в localStorage под ключом
 // messenger_accounts. Переключение — локальная подмена активных ключей,
 // без запроса к серверу и без пароля.
 
@@ -15,7 +14,20 @@ function readRegistry() {
         if (!raw) return {};
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
-        return parsed;
+
+        // Удаляем токены из старого формата реестра: аккаунт теперь хранится
+        // только как локально выбранный публичный user_id и данные профиля.
+        const registry = {};
+        for (const account of Object.values(parsed)) {
+            if (!account || typeof account !== "object") continue;
+            const userId = Number(account.user_id);
+            if (!Number.isFinite(userId) || userId <= 0) continue;
+            registry[String(userId)] = makeRecord(userId, account);
+        }
+        if (JSON.stringify(parsed) !== JSON.stringify(registry)) {
+            localStorage.setItem(STORAGE.ACCOUNTS, JSON.stringify(registry));
+        }
+        return registry;
     } catch (err) {
         return {};
     }
@@ -33,29 +45,11 @@ function makeRecord(userId, data) {
     const id = Number(userId);
     return {
         user_id: id,
-        token: String(data.token || data.access_token || ""),
         username: String(data.username || ""),
         nickname: String(data.nickname || ""),
         avatar_url: String(data.avatar_url || ""),
         last_used_at: Number(data.last_used_at) || Date.now()
     };
-}
-
-// Срок жизни JWT известен из поля exp. Подпись на клиенте не проверяем:
-// она нужна только чтобы заранее подсказать «сессия истекла».
-function tokenExpired(token) {
-    try {
-        const part = String(token || "").split(".")[1];
-        if (!part) return false;
-        const base64 = part.replace(/-/g, "+").replace(/_/g, "/");
-        const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
-        const binary = atob(padded);
-        const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-        const payload = JSON.parse(new TextDecoder().decode(bytes));
-        return typeof payload.exp === "number" && payload.exp * 1000 <= Date.now();
-    } catch (err) {
-        return false;
-    }
 }
 
 export const Accounts = {
@@ -69,7 +63,6 @@ export const Accounts = {
                 account
                 && typeof account === "object"
                 && Number(account.user_id) > 0
-                && account.token
             ))
             .sort((a, b) => (Number(b.last_used_at) || 0) - (Number(a.last_used_at) || 0));
     },
@@ -89,11 +82,9 @@ export const Accounts = {
     ensureActive() {
         if (localStorage.getItem(STORAGE.ACCOUNTS) !== null) return;
         const id = this.activeId();
-        const token = localStorage.getItem(STORAGE.TOKEN);
-        if (!id || !token) return;
+        if (!id) return;
         const registry = {};
         registry[String(id)] = makeRecord(id, {
-            token,
             username: localStorage.getItem(STORAGE.USERNAME) || "",
             nickname: localStorage.getItem(STORAGE.NICKNAME) || "",
             avatar_url: localStorage.getItem(STORAGE.AVATAR) || ""
@@ -101,16 +92,14 @@ export const Accounts = {
         writeRegistry(registry);
     },
 
-    // Запоминает вход: новый аккаунт добавляется, повторный вход обновляет токен.
+    // Запоминает вход: новый аккаунт добавляется, повторный вход обновляет профиль.
     remember(data) {
         const userId = Number(data.user_id);
-        const token = String(data.access_token || data.token || "");
-        if (!Number.isFinite(userId) || userId <= 0 || !token) return;
+        if (!Number.isFinite(userId) || userId <= 0) return;
 
         const registry = readRegistry();
         const previous = registry[String(userId)] || {};
         registry[String(userId)] = makeRecord(userId, {
-            token,
             username: data.username ?? previous.username ?? "",
             nickname: data.nickname ?? previous.nickname ?? "",
             avatar_url: data.avatar_url ?? previous.avatar_url ?? "",
@@ -151,9 +140,9 @@ export const Accounts = {
     // в начало списка. После этого страница перезагружается.
     activate(userId) {
         const record = this.get(userId);
-        if (!record || !record.token) return false;
+        if (!record) return false;
 
-        localStorage.setItem(STORAGE.TOKEN, record.token);
+        localStorage.removeItem("messenger_token");
         localStorage.setItem(STORAGE.USER_ID, String(record.user_id));
         localStorage.setItem(STORAGE.USERNAME, record.username || "");
         localStorage.setItem(STORAGE.NICKNAME, record.nickname || "");
@@ -166,7 +155,7 @@ export const Accounts = {
         return true;
     },
 
-    isExpired(account) {
-        return Boolean(account) && tokenExpired(account.token);
+    isExpired() {
+        return false;
     }
 };

@@ -158,7 +158,7 @@ export const Profile = {
                 birth_date: birthDate || null
             });
 
-            // JWT привязан к id пользователя, поэтому сессия остаётся живой
+            // Аккаунт остаётся выбранным по user_id без срока действия токена
             Session.setIdentity(me.username, me.nickname);
             Session.setAvatar(me.avatar_url);
             this.fill(me);

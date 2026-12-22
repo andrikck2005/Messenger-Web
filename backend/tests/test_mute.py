@@ -71,13 +71,13 @@ def register_and_login(client: TestClient, username: str) -> dict:
 
 
 def auth(token: str) -> dict:
-    return {"Authorization": f"Bearer {token}"}
+    return {"X-User-ID": str(token)}
 
 
 def create_chat(client: TestClient, user: dict, peer: dict) -> int:
     response = client.post(
         "/api/chats",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
         json={"username": peer["username"].lstrip("@")},
     )
     assert response.status_code == 200, response.text
@@ -87,7 +87,7 @@ def create_chat(client: TestClient, user: dict, peer: dict) -> int:
 def create_group(client: TestClient, user: dict, name: str, user_ids: list[int]) -> int:
     response = client.post(
         "/api/chats/group",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
         json={"name": name, "user_ids": user_ids},
     )
     assert response.status_code == 200, response.text
@@ -97,7 +97,7 @@ def create_group(client: TestClient, user: dict, name: str, user_ids: list[int])
 def send(client: TestClient, user: dict, chat_id: int, text: str) -> dict:
     response = client.post(
         "/api/messages",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
         json={"chat_id": chat_id, "text": text},
     )
     assert response.status_code == 200, response.text
@@ -105,7 +105,7 @@ def send(client: TestClient, user: dict, chat_id: int, text: str) -> dict:
 
 
 def chats(client: TestClient, user: dict) -> list[dict]:
-    response = client.get("/api/chats", headers=auth(user["access_token"]))
+    response = client.get("/api/chats", headers=auth(user["user_id"]))
     assert response.status_code == 200, response.text
     return response.json()["chats"]
 
@@ -121,7 +121,7 @@ def test_mute_is_personal_and_unread_still_counts(client):
 
     response = client.post(
         f"/api/chats/{chat_id}/mute",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
     assert response.status_code == 200, response.text
     assert response.json() == {"chat_id": chat_id, "is_muted": True}
@@ -139,18 +139,18 @@ def test_mute_is_personal_and_unread_still_counts(client):
 
     response = client.delete(
         f"/api/chats/{chat_id}/mute",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
     assert response.status_code == 200, response.text
     assert response.json()["is_muted"] is False
     assert chat_row(client, bob, chat_id)["is_muted"] is False
 
     # «Избранное» настраивать нельзя, несуществующий чат — 404.
-    assert client.post("/api/chats/-1/mute", headers=auth(bob["access_token"])).status_code == 400
+    assert client.post("/api/chats/-1/mute", headers=auth(bob["user_id"])).status_code == 400
     assert (
         client.post(
             f"/api/chats/{chat_id + 1000}/mute",
-            headers=auth(bob["access_token"]),
+            headers=auth(bob["user_id"]),
         ).status_code
         == 404
     )
@@ -169,7 +169,7 @@ def test_muted_recipient_skips_push_but_others_still_get_it(client, monkeypatch)
     )
     response = client.post(
         f"/api/chats/{group_id}/mute",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
     assert response.status_code == 200, response.text
 

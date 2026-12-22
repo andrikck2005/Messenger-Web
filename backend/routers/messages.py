@@ -28,7 +28,9 @@ router = APIRouter(prefix="/api/messages", tags=["messages"])
 async def _read_image_upload(file: UploadFile) -> tuple[bytes, str]:
     """Читает картинку и проверяет формат по сигнатуре, а не по расширению."""
     if file.content_type and not file.content_type.startswith("image/"):
-        raise HTTPException(status_code=400, detail="Можно отправлять только изображения")
+        raise HTTPException(
+            status_code=400, detail="Можно отправлять только изображения"
+        )
 
     data = await file.read(media.MAX_IMAGE_SIZE + 1)
     if len(data) > media.MAX_IMAGE_SIZE:
@@ -47,7 +49,10 @@ async def _read_audio_upload(file: UploadFile) -> tuple[bytes, str]:
     content_type = (file.content_type or "").lower()
     # Браузерный MediaRecorder может прислать video/webm, хотя внутри только
     # звук: контейнер WebM общий, поэтому такой тип тоже принимаем.
-    if content_type and not (content_type.startswith("audio/") or content_type in ("video/webm", "application/ogg")):
+    if content_type and not (
+        content_type.startswith("audio/")
+        or content_type in ("video/webm", "application/ogg")
+    ):
         raise HTTPException(status_code=400, detail="Можно отправлять только аудио")
 
     data = await file.read(media.MAX_AUDIO_SIZE + 1)
@@ -68,7 +73,8 @@ async def _read_video_note_upload(file: UploadFile) -> tuple[bytes, str]:
     # MediaRecorder отдаёт video/webm или video/mp4, мобильные клиенты —
     # video/mp4. Некоторые браузеры присылают общий application/octet-stream.
     if content_type and not (
-        content_type.startswith("video/") or content_type in ("application/octet-stream", "application/ogg")
+        content_type.startswith("video/")
+        or content_type in ("application/octet-stream", "application/ogg")
     ):
         raise HTTPException(status_code=400, detail="Можно отправлять только видео")
 
@@ -99,7 +105,9 @@ def get_messages(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_active_user),
 ):
-    """История чата постранично: без before_id — последние сообщения, с ним — более старые."""
+    """История чата постранично: без before_id — последние сообщения,
+    с ним — более старые.
+    """
     return services.list_messages(db, current_user, chat_id, limit, before_id)
 
 
@@ -110,7 +118,9 @@ def send_message(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_active_user),
 ):
-    result = services.create_message(db, current_user, payload.chat_id, payload.text, payload.reply_to_id)
+    result = services.create_message(
+        db, current_user, payload.chat_id, payload.text, payload.reply_to_id
+    )
 
     # Рассылка идёт после ответа, иначе WebSocket-событие обгоняет HTTP-ответ:
     # клиент получил бы событие раньше, чем узнал id своего сообщения, и показал
@@ -118,7 +128,9 @@ def send_message(
     # сессия базы не передаётся — к её выполнению она уже может быть закрыта.
     recipients = events.recipients_for(db, result, payload.chat_id)
     # Для канала sender_nickname — это название канала, а не имя владельца.
-    event = events.build_event(result, payload.chat_id, result.sender_nickname or current_user.nickname)
+    event = events.build_event(
+        result, payload.chat_id, result.sender_nickname or current_user.nickname
+    )
     background_tasks.add_task(events.publish, recipients, event)
 
     # Push получают все, кроме автора. Отправка идёт после ответа и не
@@ -185,7 +197,9 @@ def toggle_message_reaction(
     current_user: models.User = Depends(get_active_user),
 ):
     """Ставит, заменяет или снимает реакцию текущего пользователя на сообщение."""
-    result = services.toggle_message_reaction(db, current_user, message_id, payload.emoji)
+    result = services.toggle_message_reaction(
+        db, current_user, message_id, payload.emoji
+    )
     recipients = services.chat_member_ids(db, result.chat_id)
     actor_event = events.build_reactions_event(
         result.chat_id,
@@ -205,7 +219,9 @@ def toggle_message_reaction(
     # Push — только автору сообщения и только когда реакция появилась или
     # сменилась. Снятие реакции не повод присылать уведомление.
     if result.active_emoji:
-        author_id, preview = services.reaction_notification_target(db, result.message_id)
+        author_id, preview = services.reaction_notification_target(
+            db, result.message_id
+        )
         if author_id != current_user.id:
             background_tasks.add_task(
                 push.notify_message_reaction,
@@ -219,7 +235,9 @@ def toggle_message_reaction(
     return result
 
 
-@router.get("/{message_id}/reactions", response_model=schemas.MessageReactionsListResponse)
+@router.get(
+    "/{message_id}/reactions", response_model=schemas.MessageReactionsListResponse
+)
 def get_message_reactions(
     message_id: int,
     db: Session = Depends(get_db),
@@ -284,7 +302,9 @@ async def upload_image(
     if not uploads:
         raise HTTPException(status_code=400, detail="Выберите хотя бы одну фотографию")
     if len(uploads) > 10:
-        raise HTTPException(status_code=400, detail="Можно прикрепить не больше 10 фотографий")
+        raise HTTPException(
+            status_code=400, detail="Можно прикрепить не больше 10 фотографий"
+        )
 
     prepared = [await _read_image_upload(item) for item in uploads]
 
@@ -294,7 +314,9 @@ async def upload_image(
         try:
             for data, extension in prepared:
                 saved.append(media.save_image(data, extension))
-            result = services.create_image_message(db, current_user, chat_id, saved, caption, reply_to_id)
+            result = services.create_image_message(
+                db, current_user, chat_id, saved, caption, reply_to_id
+            )
         except Exception:
             # Сообщение не сохранилось — файлы-сироты на диске не нужны
             for media_url in saved:
@@ -304,7 +326,9 @@ async def upload_image(
 
     result, recipients = await run_in_threadpool(save)
     # Для канала sender_nickname — это название канала, а не имя владельца.
-    event = events.build_event(result, chat_id, result.sender_nickname or current_user.nickname)
+    event = events.build_event(
+        result, chat_id, result.sender_nickname or current_user.nickname
+    )
     background_tasks.add_task(events.publish, recipients, event)
 
     push_recipients = [user_id for user_id in recipients if user_id != current_user.id]
@@ -342,7 +366,9 @@ async def upload_voice(
     if duration <= 0:
         raise HTTPException(status_code=400, detail="Слишком короткая запись")
     if duration > media.MAX_AUDIO_DURATION:
-        raise HTTPException(status_code=400, detail="Голосовое сообщение длиннее 5 минут")
+        raise HTTPException(
+            status_code=400, detail="Голосовое сообщение длиннее 5 минут"
+        )
 
     data, extension = await _read_audio_upload(file)
 
@@ -366,7 +392,9 @@ async def upload_voice(
 
     result, recipients = await run_in_threadpool(save)
     # Для канала sender_nickname — это название канала, а не имя владельца.
-    event = events.build_event(result, chat_id, result.sender_nickname or current_user.nickname)
+    event = events.build_event(
+        result, chat_id, result.sender_nickname or current_user.nickname
+    )
     background_tasks.add_task(events.publish, recipients, event)
 
     push_recipients = [user_id for user_id in recipients if user_id != current_user.id]
@@ -427,7 +455,9 @@ async def upload_video_note(
 
     result, recipients = await run_in_threadpool(save)
     # Для канала sender_nickname — это название канала, а не имя владельца.
-    event = events.build_event(result, chat_id, result.sender_nickname or current_user.nickname)
+    event = events.build_event(
+        result, chat_id, result.sender_nickname or current_user.nickname
+    )
     background_tasks.add_task(events.publish, recipients, event)
 
     push_recipients = [user_id for user_id in recipients if user_id != current_user.id]
@@ -464,7 +494,9 @@ async def upload_music(
         content_type.startswith("audio/")
         or content_type in ("application/octet-stream", "application/ogg")
     ):
-        raise HTTPException(status_code=400, detail="Можно отправлять только аудиофайлы")
+        raise HTTPException(
+            status_code=400, detail="Можно отправлять только аудиофайлы"
+        )
 
     music_name = media.sanitize_upload_filename(file.filename, "audio")
     await file.seek(0)
@@ -489,7 +521,9 @@ async def upload_music(
         return result, events.recipients_for(db, result, chat_id)
 
     result, recipients = await run_in_threadpool(save)
-    event = events.build_event(result, chat_id, result.sender_nickname or current_user.nickname)
+    event = events.build_event(
+        result, chat_id, result.sender_nickname or current_user.nickname
+    )
     background_tasks.add_task(events.publish, recipients, event)
     background_tasks.add_task(
         push.notify_new_message,
@@ -523,7 +557,9 @@ async def upload_video(
         content_type.startswith("video/")
         or content_type == "application/octet-stream"
     ):
-        raise HTTPException(status_code=400, detail="Можно отправлять только видеофайлы")
+        raise HTTPException(
+            status_code=400, detail="Можно отправлять только видеофайлы"
+        )
 
     video_name = media.sanitize_upload_filename(file.filename, "video")
     thumbnail_data = await _read_image_upload(thumbnail)
@@ -558,7 +594,9 @@ async def upload_video(
         return result, events.recipients_for(db, result, chat_id)
 
     result, recipients = await run_in_threadpool(save)
-    event = events.build_event(result, chat_id, result.sender_nickname or current_user.nickname)
+    event = events.build_event(
+        result, chat_id, result.sender_nickname or current_user.nickname
+    )
     background_tasks.add_task(events.publish, recipients, event)
     background_tasks.add_task(
         push.notify_new_message,
@@ -644,7 +682,9 @@ async def edit_message(
         text = payload.get("text")
         if text is not None and not isinstance(text, str):
             raise HTTPException(status_code=422, detail="Текст должен быть строкой")
-    elif content_type.startswith("multipart/form-data") or content_type.startswith("application/x-www-form-urlencoded"):
+    elif content_type.startswith("multipart/form-data") or content_type.startswith(
+        "application/x-www-form-urlencoded"
+    ):
         form = await request.form()
         text = form.get("text")
         file = form.get("file")

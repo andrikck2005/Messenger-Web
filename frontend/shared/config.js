@@ -10,7 +10,6 @@ export const CONFIG = {
     MAX_IMAGE_BYTES: 5 * 1024 * 1024,
     MAX_WALLPAPER_BYTES: 10 * 1024 * 1024,
     STORAGE: {
-        TOKEN: "messenger_token",
         USER_ID: "messenger_user_id",
         USERNAME: "messenger_username",
         NICKNAME: "messenger_nickname",

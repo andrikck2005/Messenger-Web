@@ -71,13 +71,13 @@ def register_and_login(client: TestClient, username: str) -> dict:
 
 
 def auth(token: str) -> dict:
-    return {"Authorization": f"Bearer {token}"}
+    return {"X-User-ID": str(token)}
 
 
 def create_chat(client: TestClient, user: dict, peer: dict) -> int:
     response = client.post(
         "/api/chats",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
         json={"username": peer["username"].lstrip("@")},
     )
     assert response.status_code == 200, response.text
@@ -87,7 +87,7 @@ def create_chat(client: TestClient, user: dict, peer: dict) -> int:
 def send(client: TestClient, user: dict, chat_id: int, text: str) -> dict:
     response = client.post(
         "/api/messages",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
         json={"chat_id": chat_id, "text": text},
     )
     assert response.status_code == 200, response.text
@@ -97,7 +97,7 @@ def send(client: TestClient, user: dict, chat_id: int, text: str) -> dict:
 def search(client: TestClient, user: dict, query: str) -> dict:
     response = client.get(
         "/api/chats/search",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
         params={"q": query},
     )
     assert response.status_code == 200, response.text
@@ -160,7 +160,7 @@ def test_deleted_message_is_not_found(client: TestClient):
     message = send(client, alice, chat_id, "исчезнувший tombstone")
     response = client.delete(
         f"/api/messages/{message['id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert response.status_code == 200, response.text
 

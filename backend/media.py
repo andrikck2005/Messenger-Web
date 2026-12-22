@@ -314,7 +314,10 @@ def save_media_stream(source, kind: str) -> tuple[str, int]:
                 raise InvalidMediaError("Пустой файл")
             extension = detect_extension(head)
             if extension is None:
-                detail = "Файл не является поддерживаемым аудио" if kind == "music" else "Файл не является поддерживаемым видео"
+                detail = (
+                    "Файл не является поддерживаемым аудио" if kind == "music"
+                    else "Файл не является поддерживаемым видео"
+                )
                 raise InvalidMediaError(detail)
             size = 0
             chunk = head
@@ -364,7 +367,9 @@ def delete_video(video_url: str | None) -> None:
 
 
 def delete_video_thumbnail(thumbnail_url: str | None) -> None:
-    if not thumbnail_url or not thumbnail_url.startswith(VIDEO_THUMBNAILS_URL_PREFIX + "/"):
+    if not thumbnail_url or not thumbnail_url.startswith(
+        VIDEO_THUMBNAILS_URL_PREFIX + "/"
+    ):
         return
     try:
         os.remove(os.path.join(VIDEO_THUMBNAILS_DIR, os.path.basename(thumbnail_url)))

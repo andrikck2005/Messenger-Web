@@ -1,7 +1,10 @@
-// Сессия: токен, данные пользователя и переходы между экранами.
+// Активный аккаунт и данные пользователя; JWT и временных сессий нет.
 
 import { Accounts } from "./accounts.js";
 import { CONFIG, PATHS } from "./config.js";
+
+// Удаляем JWT, оставшийся в localStorage от старых версий клиента.
+localStorage.removeItem("messenger_token");
 
 export const Session = {
     isMobile() {
@@ -17,8 +20,8 @@ export const Session = {
         return `${PATHS.MOBILE_CHAT}?id=${chatId}`;
     },
 
-    token() {
-        return localStorage.getItem(CONFIG.STORAGE.TOKEN);
+    hasAccount() {
+        return this.userId() > 0;
     },
 
     username() {
@@ -45,7 +48,7 @@ export const Session = {
         // Сначала запоминаем аккаунт в реестре устройства: так к нему можно
         // вернуться из «Моих аккаунтов» без пароля.
         Accounts.remember(data);
-        localStorage.setItem(CONFIG.STORAGE.TOKEN, data.access_token);
+        localStorage.removeItem("messenger_token");
         localStorage.setItem(CONFIG.STORAGE.USER_ID, data.user_id);
         localStorage.setItem(CONFIG.STORAGE.USERNAME, data.username || "");
         localStorage.setItem(CONFIG.STORAGE.NICKNAME, data.nickname || "");
@@ -54,7 +57,7 @@ export const Session = {
         // не сохраняем: иначе сервер перебивал бы выбор пользователя.
     },
 
-    // После смены username/nickname сессия не сбрасывается: JWT привязан к id
+    // После смены username/nickname выбранный аккаунт остаётся активным по id
     setIdentity(username, nickname) {
         localStorage.setItem(CONFIG.STORAGE.USERNAME, username || "");
         localStorage.setItem(CONFIG.STORAGE.NICKNAME, nickname || "");
@@ -74,13 +77,13 @@ export const Session = {
         // Отвязываем push-подписку от уходящего аккаунта. Саму подписку
         // браузера не трогаем: при входе другого пользователя sync()
         // зарегистрирует её заново. keepalive переживает переход на логин.
-        const token = this.token();
+        const userId = this.userId();
         const endpoint = localStorage.getItem(CONFIG.STORAGE.WEB_PUSH_ENDPOINT);
-        if (token && endpoint) {
+        if (userId && endpoint) {
             fetch("/api/push/web", {
                 method: "DELETE",
                 headers: {
-                    "Authorization": `Bearer ${token}`,
+                    "X-User-ID": String(userId),
                     "Content-Type": "application/json"
                 },
                 body: JSON.stringify({ endpoint }),
@@ -95,24 +98,10 @@ export const Session = {
         window.location.replace(redirectTo);
     },
 
-    // Токен протух (сервер ответил 401): убираем из реестра только этот
-    // аккаунт, остальные сохранённые аккаунты не трогаем.
-    expire(failedToken = this.token()) {
-        // Пока запрос летел, пользователь мог переключить аккаунт —
-        // запоздавший 401 от прежнего токена игнорируем.
-        if (!failedToken || this.token() !== failedToken) return;
-
-        const userId = this.userId();
-        if (userId) Accounts.remove(userId);
-        localStorage.removeItem(CONFIG.STORAGE.WEB_PUSH_ENDPOINT);
-        this.clearActive();
-        window.location.replace(`${PATHS.LOGIN}?expired=1`);
-    },
-
     // Удаляем только данные активной сессии. Тема, обои, масштаб и реестр
     // аккаунтов — настройки браузера, они переживают выход.
     clearActive() {
-        localStorage.removeItem(CONFIG.STORAGE.TOKEN);
+        localStorage.removeItem("messenger_token");
         localStorage.removeItem(CONFIG.STORAGE.USER_ID);
         localStorage.removeItem(CONFIG.STORAGE.USERNAME);
         localStorage.removeItem(CONFIG.STORAGE.NICKNAME);
@@ -120,7 +109,7 @@ export const Session = {
     },
 
     requireAuth() {
-        if (!this.token()) {
+        if (!this.hasAccount()) {
             window.location.replace(PATHS.LOGIN);
             return false;
         }

@@ -6,7 +6,6 @@ import anyio
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
 
-import auth
 import events
 import models
 import push
@@ -163,17 +162,12 @@ def _send_message(db, user_id: int, chat_id: int, text: str, reply_to_id) -> tup
 
 
 @router.websocket("/ws/{user_id}")
-async def websocket_endpoint(websocket: WebSocket, user_id: int, token: str = ""):
-    # Без проверки токена можно было бы подключиться за чужого пользователя
-    payload = auth.decode_access_token(token)
-    if not payload or payload.get("user_id") != user_id:
-        await websocket.close(code=1008)
-        return
+async def websocket_endpoint(websocket: WebSocket, user_id: int):
+    # Идентификатор аккаунта открыт и не подтверждает личность пользователя.
 
     db = SessionLocal()
     try:
-        # JWT живёт сутки, поэтому одной проверки подписи мало: после удаления
-        # аккаунта старый токен не должен открывать сокет.
+        # Удалённые и заблокированные аккаунты не могут держать соединение.
         if not await run_in_threadpool(_check_user, db, user_id):
             await websocket.close(code=1008)
             return

@@ -69,13 +69,13 @@ def register_and_login(client: TestClient, username: str) -> dict:
 
 
 def auth(token: str) -> dict:
-    return {"Authorization": f"Bearer {token}"}
+    return {"X-User-ID": str(token)}
 
 
 def send(client: TestClient, user: dict, chat_id: int, text: str) -> dict:
     resp = client.post(
         "/api/messages",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
         json={"chat_id": chat_id, "text": text},
     )
     assert resp.status_code == 200, resp.text
@@ -85,7 +85,7 @@ def send(client: TestClient, user: dict, chat_id: int, text: str) -> dict:
 def react(client: TestClient, user: dict, message_id: int, emoji: str):
     return client.post(
         f"/api/messages/{message_id}/reaction",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
         json={"emoji": emoji},
     )
 
@@ -106,7 +106,7 @@ def test_private_chat_toggle_replace_remove_and_authors(test_env):
 
     chat = client.post(
         "/api/chats",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"username": bob["username"].lstrip("@")},
     )
     assert chat.status_code == 200, chat.text
@@ -141,7 +141,7 @@ def test_private_chat_toggle_replace_remove_and_authors(test_env):
     assert emojis_after_swap["👍"]["reacted"] is False
 
     # История сообщений отдаёт корректные reacted для каждого участника.
-    bob_history = client.get(f"/api/messages/{chat_id}", headers=auth(bob["access_token"])).json()
+    bob_history = client.get(f"/api/messages/{chat_id}", headers=auth(bob["user_id"])).json()
     bob_reactions = {item["emoji"]: item for item in bob_history[0]["reactions"]}
     assert bob_reactions["👍"]["reacted"] is True
     assert bob_reactions["🔥"]["reacted"] is False
@@ -155,10 +155,10 @@ def test_private_chat_toggle_replace_remove_and_authors(test_env):
     # Недопустимое эмодзи и доступ постороннего запрещены.
     assert react(client, alice, msg_id, "🚀").status_code == 400
     assert react(client, outsider, msg_id, "👍").status_code == 403
-    assert client.get(f"/api/messages/{msg_id}/reactions", headers=auth(outsider["access_token"])).status_code == 403
+    assert client.get(f"/api/messages/{msg_id}/reactions", headers=auth(outsider["user_id"])).status_code == 403
 
     # Просмотр списка авторов доступен обоим участникам личного чата.
-    authors_resp = client.get(f"/api/messages/{msg_id}/reactions", headers=auth(alice["access_token"]))
+    authors_resp = client.get(f"/api/messages/{msg_id}/reactions", headers=auth(alice["user_id"]))
     assert authors_resp.status_code == 200, authors_resp.text
     body = authors_resp.json()
     assert body["total_count"] == 1
@@ -174,7 +174,7 @@ def test_group_chat_reactions_multiple_users_and_last_message_unchanged(test_env
 
     grp = client.post(
         "/api/chats/group",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"name": "Команда", "user_ids": [bob["user_id"], charlie["user_id"]]},
     )
     assert grp.status_code == 200, grp.text
@@ -183,21 +183,21 @@ def test_group_chat_reactions_multiple_users_and_last_message_unchanged(test_env
     m1 = send(client, alice, chat_id, "Первое")
     m2 = send(client, bob, chat_id, "Второе")
 
-    before_list = client.get("/api/chats", headers=auth(alice["access_token"])).json()["chats"]
+    before_list = client.get("/api/chats", headers=auth(alice["user_id"])).json()["chats"]
     before_chat = next(item for item in before_list if item["id"] == chat_id)
 
     assert react(client, alice, m1["id"], "👍").status_code == 200
     assert react(client, bob, m1["id"], "👍").status_code == 200
     assert react(client, charlie, m1["id"], "😂").status_code == 200
 
-    history = client.get(f"/api/messages/{chat_id}", headers=auth(alice["access_token"])).json()
+    history = client.get(f"/api/messages/{chat_id}", headers=auth(alice["user_id"])).json()
     m1_loaded = next(item for item in history if item["id"] == m1["id"])
     assert m1_loaded["reactions"] == [
         {"emoji": "👍", "count": 2, "reacted": True},
         {"emoji": "😂", "count": 1, "reacted": False},
     ]
 
-    details = client.get(f"/api/messages/{m1['id']}/reactions", headers=auth(charlie["access_token"]))
+    details = client.get(f"/api/messages/{m1['id']}/reactions", headers=auth(charlie["user_id"]))
     assert details.status_code == 200
     assert details.json()["total_count"] == 3
     assert {a["id"] for a in details.json()["authors"]} == {
@@ -207,7 +207,7 @@ def test_group_chat_reactions_multiple_users_and_last_message_unchanged(test_env
     }
 
     # Реакция не меняет последнее сообщение в списке чатов.
-    after_list = client.get("/api/chats", headers=auth(alice["access_token"])).json()["chats"]
+    after_list = client.get("/api/chats", headers=auth(alice["user_id"])).json()["chats"]
     after_chat = next(item for item in after_list if item["id"] == chat_id)
     assert after_chat["last_message"] == m2["text"]
     assert after_chat["last_message"] == before_chat["last_message"]
@@ -223,7 +223,7 @@ def test_reaction_push_notifies_author_only_for_new_reaction(test_env, monkeypat
     bob = register_and_login(client, "push_bob")
     chat_id = client.post(
         "/api/chats",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"username": bob["username"].lstrip("@")},
     ).json()["id"]
     msg = send(client, alice, chat_id, "Привет!")
@@ -256,14 +256,14 @@ def test_reaction_push_preview_for_media_message(test_env, monkeypatch):
     bob = register_and_login(client, "media_bob")
     chat_id = client.post(
         "/api/chats",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"username": bob["username"].lstrip("@")},
     ).json()["id"]
 
     # Картинка без подписи: в уведомлении будет понятное описание.
     upload = client.post(
         "/api/messages/upload",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         data={"chat_id": str(chat_id), "caption": ""},
         files={"file": ("photo.png", b"\x89PNG\r\n\x1a\n", "image/png")},
     )
@@ -280,7 +280,7 @@ def test_channel_reactions_require_subscription_and_hide_authors(test_env):
 
     channel = client.post(
         "/api/chats/channels",
-        headers=auth(owner["access_token"]),
+        headers=auth(owner["user_id"]),
         json={"name": "Новости"},
     )
     assert channel.status_code == 200, channel.text
@@ -292,7 +292,7 @@ def test_channel_reactions_require_subscription_and_hide_authors(test_env):
     assert react(client, reader, post["id"], "🔥").status_code == 403
 
     # Подписываемся и ставим реакцию.
-    sub = client.post(f"/api/chats/{channel_id}/subscribe", headers=auth(reader["access_token"]))
+    sub = client.post(f"/api/chats/{channel_id}/subscribe", headers=auth(reader["user_id"]))
     assert sub.status_code == 200, sub.text
 
     res = react(client, reader, post["id"], "❤️")
@@ -300,13 +300,13 @@ def test_channel_reactions_require_subscription_and_hide_authors(test_env):
     assert res.json()["reactions"] == [{"emoji": "❤️", "count": 1, "reacted": True}]
 
     # Счётчики видны владельцу, но список пользователей в канале скрыт для всех.
-    owner_posts = client.get(f"/api/messages/{channel_id}", headers=auth(owner["access_token"])).json()
+    owner_posts = client.get(f"/api/messages/{channel_id}", headers=auth(owner["user_id"])).json()
     assert owner_posts[0]["reactions"] == [{"emoji": "❤️", "count": 1, "reacted": False}]
-    assert client.get(f"/api/messages/{post['id']}/reactions", headers=auth(owner["access_token"])).status_code == 403
-    assert client.get(f"/api/messages/{post['id']}/reactions", headers=auth(reader["access_token"])).status_code == 403
+    assert client.get(f"/api/messages/{post['id']}/reactions", headers=auth(owner["user_id"])).status_code == 403
+    assert client.get(f"/api/messages/{post['id']}/reactions", headers=auth(reader["user_id"])).status_code == 403
 
     # Отписавшийся снова теряет право ставить реакции.
-    unsub = client.delete(f"/api/chats/{channel_id}/subscribe", headers=auth(reader["access_token"]))
+    unsub = client.delete(f"/api/chats/{channel_id}/subscribe", headers=auth(reader["user_id"]))
     assert unsub.status_code == 200
     assert react(client, reader, post["id"], "❤️").status_code == 403
 
@@ -319,11 +319,11 @@ def test_favorites_deleted_message_edit_and_deleted_account(test_env):
     # В «Избранном» реакции недоступны.
     fav = send(client, alice, FAVORITES_CHAT_ID, "Личная заметка")
     assert react(client, alice, fav["id"], "👍").status_code == 400
-    assert client.get(f"/api/messages/{fav['id']}/reactions", headers=auth(alice["access_token"])).status_code == 400
+    assert client.get(f"/api/messages/{fav['id']}/reactions", headers=auth(alice["user_id"])).status_code == 400
 
     chat_id = client.post(
         "/api/chats",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"username": bob["username"].lstrip("@")},
     ).json()["id"]
     msg = send(client, alice, chat_id, "Черновик")
@@ -333,7 +333,7 @@ def test_favorites_deleted_message_edit_and_deleted_account(test_env):
     # Правка сообщения не стирает реакции.
     edited = client.patch(
         f"/api/messages/{msg['id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"text": "Отредактировано"},
     )
     assert edited.status_code == 200, edited.text
@@ -351,21 +351,21 @@ def test_favorites_deleted_message_edit_and_deleted_account(test_env):
     finally:
         db.close()
 
-    history_after_user_del = client.get(f"/api/messages/{chat_id}", headers=auth(alice["access_token"])).json()
+    history_after_user_del = client.get(f"/api/messages/{chat_id}", headers=auth(alice["user_id"])).json()
     assert history_after_user_del[0]["reactions"] == [{"emoji": "👍", "count": 1, "reacted": True}]
     authors_after_user_del = client.get(
         f"/api/messages/{msg['id']}/reactions",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     ).json()
     assert authors_after_user_del["total_count"] == 1
     assert [a["id"] for a in authors_after_user_del["authors"]] == [alice["user_id"]]
 
     # Мягкое удаление сообщения очищает реакции и запрещает новые.
-    deleted = client.delete(f"/api/messages/{msg['id']}", headers=auth(alice["access_token"]))
+    deleted = client.delete(f"/api/messages/{msg['id']}", headers=auth(alice["user_id"]))
     assert deleted.status_code == 200, deleted.text
     assert deleted.json()["message"]["reactions"] == []
     assert react(client, alice, msg["id"], "👍").status_code == 400
-    assert client.get(f"/api/messages/{msg['id']}/reactions", headers=auth(alice["access_token"])).status_code == 400
+    assert client.get(f"/api/messages/{msg['id']}/reactions", headers=auth(alice["user_id"])).status_code == 400
 
 
 def test_websocket_message_reactions_privacy(test_env):
@@ -376,14 +376,14 @@ def test_websocket_message_reactions_privacy(test_env):
     # Личный чат: автор получает reacted, собеседник — только агрегаты без actor_user_id и reacted.
     chat_id = client.post(
         "/api/chats",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"username": bob["username"].lstrip("@")},
     ).json()["id"]
     msg = send(client, alice, chat_id, "Тест WS")
 
     with (
-        client.websocket_connect(f"/ws/{alice['user_id']}?token={alice['access_token']}") as ws_alice,
-        client.websocket_connect(f"/ws/{bob['user_id']}?token={bob['access_token']}") as ws_bob,
+        client.websocket_connect(f"/ws/{alice['user_id']}") as ws_alice,
+        client.websocket_connect(f"/ws/{bob['user_id']}") as ws_bob,
     ):
         assert react(client, alice, msg["id"], "🔥").status_code == 200
         ev_alice = receive_until_type(ws_alice, "message_reactions")
@@ -407,15 +407,15 @@ def test_websocket_message_reactions_privacy(test_env):
     # Канал: другие подписчики (включая владельца) получают только счётчики без утечки автора.
     channel_id = client.post(
         "/api/chats/channels",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"name": "WS Канал"},
     ).json()["id"]
-    assert client.post(f"/api/chats/{channel_id}/subscribe", headers=auth(bob["access_token"])).status_code == 200
+    assert client.post(f"/api/chats/{channel_id}/subscribe", headers=auth(bob["user_id"])).status_code == 200
     post = send(client, alice, channel_id, "Пост в канале")
 
     with (
-        client.websocket_connect(f"/ws/{alice['user_id']}?token={alice['access_token']}") as ws_alice,
-        client.websocket_connect(f"/ws/{bob['user_id']}?token={bob['access_token']}") as ws_bob,
+        client.websocket_connect(f"/ws/{alice['user_id']}") as ws_alice,
+        client.websocket_connect(f"/ws/{bob['user_id']}") as ws_bob,
     ):
         assert react(client, bob, post["id"], "👍").status_code == 200
         ev_bob_ch = receive_until_type(ws_bob, "message_reactions")

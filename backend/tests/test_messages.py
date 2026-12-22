@@ -77,13 +77,13 @@ def register_and_login(client: TestClient, username: str) -> dict:
 
 
 def auth(token: str) -> dict:
-    return {"Authorization": f"Bearer {token}"}
+    return {"X-User-ID": str(token)}
 
 
 def create_chat(client: TestClient, user: dict, peer: dict) -> int:
     response = client.post(
         "/api/chats",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
         json={"username": peer["username"].lstrip("@")},
     )
     assert response.status_code == 200, response.text
@@ -102,7 +102,7 @@ def send(
         payload["reply_to_id"] = reply_to_id
     response = client.post(
         "/api/messages",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
         json=payload,
     )
     assert response.status_code == 200, response.text
@@ -112,7 +112,7 @@ def send(
 def history(client: TestClient, user: dict, chat_id: int) -> list[dict]:
     response = client.get(
         f"/api/messages/{chat_id}",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
     )
     assert response.status_code == 200, response.text
     return response.json()
@@ -138,7 +138,7 @@ def test_reply_saves_quote_snapshot_and_allows_deleted_target(client):
     other_chat = create_chat(client, alice, carol)
     wrong_chat = client.post(
         "/api/messages",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={
             "chat_id": other_chat,
             "text": "Ответ не туда",
@@ -150,7 +150,7 @@ def test_reply_saves_quote_snapshot_and_allows_deleted_target(client):
     # Удалённый оригинал остаётся доступен как цитата-заглушка
     removed = client.delete(
         f"/api/messages/{original['id']}",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
     assert removed.status_code == 200, removed.text
 
@@ -171,7 +171,7 @@ def test_edit_own_text_and_reject_foreign_or_empty(client):
     message = send(client, alice, chat_id, "Старый текст")
     edited = client.patch(
         f"/api/messages/{message['id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"text": "  Новый текст  "},
     )
     assert edited.status_code == 200, edited.text
@@ -182,14 +182,14 @@ def test_edit_own_text_and_reject_foreign_or_empty(client):
 
     foreign = client.patch(
         f"/api/messages/{message['id']}",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
         json={"text": "Чужая правка"},
     )
     assert foreign.status_code == 403
 
     empty = client.patch(
         f"/api/messages/{message['id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"text": "   "},
     )
     assert empty.status_code == 400
@@ -197,12 +197,12 @@ def test_edit_own_text_and_reject_foreign_or_empty(client):
 
     removed = client.delete(
         f"/api/messages/{message['id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert removed.status_code == 200, removed.text
     too_late = client.patch(
         f"/api/messages/{message['id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"text": "После удаления"},
     )
     assert too_late.status_code == 400
@@ -215,7 +215,7 @@ def test_edit_replaces_image_but_keeps_old_file_for_forwards(client, tmp_path):
 
     uploaded = client.post(
         "/api/messages/upload",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         data={"chat_id": str(chat_id), "caption": "Старая подпись"},
         files={"file": ("old.png", PNG_BYTES, "image/png")},
     )
@@ -227,7 +227,7 @@ def test_edit_replaces_image_but_keeps_old_file_for_forwards(client, tmp_path):
 
     edited = client.patch(
         f"/api/messages/{message['id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         data={"text": "Новая подпись"},
         files={
             "file": ("new.png", PNG_BYTES + b"new", "image/png"),
@@ -247,7 +247,7 @@ def test_edit_replaces_image_but_keeps_old_file_for_forwards(client, tmp_path):
     # У сообщения с картинкой можно очистить подпись, оставив изображение
     cleared = client.patch(
         f"/api/messages/{message['id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"text": "   "},
     )
     assert cleared.status_code == 200, cleared.text
@@ -265,14 +265,14 @@ def test_delete_creates_tombstone_and_batch_is_atomic(client):
 
     denied = client.delete(
         f"/api/messages/{foreign['id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert denied.status_code == 403
 
     # В пакете есть чужое сообщение — не удаляется ничего
     denied_batch = client.post(
         "/api/messages/batch-delete",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"message_ids": [own["id"], foreign["id"]]},
     )
     assert denied_batch.status_code == 403
@@ -281,7 +281,7 @@ def test_delete_creates_tombstone_and_batch_is_atomic(client):
 
     deleted = client.delete(
         f"/api/messages/{own['id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert deleted.status_code == 200, deleted.text
     body = deleted.json()
@@ -298,7 +298,7 @@ def test_delete_creates_tombstone_and_batch_is_atomic(client):
 
     repeated = client.delete(
         f"/api/messages/{own['id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert repeated.status_code == 400
 
@@ -306,7 +306,7 @@ def test_delete_creates_tombstone_and_batch_is_atomic(client):
     second = send(client, alice, chat_id, "Второе")
     batch = client.post(
         "/api/messages/batch-delete",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"message_ids": [first["id"], second["id"]]},
     )
     assert batch.status_code == 200, batch.text
@@ -344,14 +344,14 @@ def test_favorites_store_notes_and_replies_without_star_api(client):
     # Старая звёздная ручка удалена: POST по этому пути не обслуживается
     old_api = client.post(
         f"/api/messages/{note['id']}/favorite",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert old_api.status_code in (404, 405)
 
     # Копия/заметка в «Избранном» удаляется физически, без заглушки
     removed = client.delete(
         f"/api/messages/{note['id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert removed.status_code == 200, removed.text
     assert removed.json()["removed"] is True
@@ -378,7 +378,7 @@ def test_forward_creates_n_times_m_copies_and_can_keep_reply(client):
     # Чужой чат в качестве цели недоступен
     denied_target = client.post(
         "/api/messages/forward",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={
             "message_ids": [bob_message["id"]],
             "chat_ids": [chat_bc],
@@ -390,7 +390,7 @@ def test_forward_creates_n_times_m_copies_and_can_keep_reply(client):
     # Чужое исходное сообщение нельзя переслать
     denied_source = client.post(
         "/api/messages/forward",
-        headers=auth(dave["access_token"]),
+        headers=auth(dave["user_id"]),
         json={
             "message_ids": [bob_message["id"]],
             "chat_ids": [FAVORITES_CHAT_ID],
@@ -401,7 +401,7 @@ def test_forward_creates_n_times_m_copies_and_can_keep_reply(client):
 
     forwarded = client.post(
         "/api/messages/forward",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={
             "message_ids": [bob_message["id"], alice_reply["id"]],
             "chat_ids": [chat_ab, FAVORITES_CHAT_ID],
@@ -428,7 +428,7 @@ def test_forward_creates_n_times_m_copies_and_can_keep_reply(client):
     # Пересланную копию нельзя редактировать, даже если она своя
     denied_edit = client.patch(
         f"/api/messages/{bob_copy['id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"text": "Подмена пересланного"},
     )
     assert denied_edit.status_code == 400
@@ -438,7 +438,7 @@ def test_forward_creates_n_times_m_copies_and_can_keep_reply(client):
 
     keep = client.post(
         "/api/messages/forward",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={
             "message_ids": [alice_reply["id"]],
             "chat_ids": [FAVORITES_CHAT_ID],
@@ -460,12 +460,12 @@ def test_forward_creates_n_times_m_copies_and_can_keep_reply(client):
     # Удалённое сообщение пересылать нельзя
     deleted = client.delete(
         f"/api/messages/{bob_message['id']}",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
     assert deleted.status_code == 200, deleted.text
     denied_deleted = client.post(
         "/api/messages/forward",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={
             "message_ids": [bob_message["id"]],
             "chat_ids": [chat_ab],
@@ -487,7 +487,7 @@ def test_chat_list_preview_tracks_last_message(client):
     chat_id = create_chat(client, alice, bob)
 
     def chat_preview(user: dict) -> dict:
-        response = client.get("/api/chats", headers=auth(user["access_token"]))
+        response = client.get("/api/chats", headers=auth(user["user_id"]))
         assert response.status_code == 200, response.text
         return next(row for row in response.json()["chats"] if row["id"] == chat_id)
 
@@ -506,7 +506,7 @@ def test_chat_list_preview_tracks_last_message(client):
     # Сообщение только с картинкой тоже даёт понятное превью
     uploaded = client.post(
         "/api/messages/upload",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         data={"chat_id": str(chat_id)},
         files={"file": ("preview.png", PNG_BYTES, "image/png")},
     )
@@ -516,7 +516,7 @@ def test_chat_list_preview_tracks_last_message(client):
     # После удаления последнего сообщения остаётся заглушка, а не пустота
     client.delete(
         f"/api/messages/{uploaded.json()['id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert chat_preview(alice)["last_message"] == "Сообщение удалено"
 
@@ -526,7 +526,7 @@ def test_history_is_paginated_by_before_id(client):
     bob = register_and_login(client, "msg_page_bob")
     chat_id = create_chat(client, alice, bob)
     sent = [send(client, alice, chat_id, f"Сообщение {i}")["id"] for i in range(7)]
-    headers = auth(bob["access_token"])
+    headers = auth(bob["user_id"])
 
     latest = client.get(f"/api/messages/{chat_id}?limit=3", headers=headers)
     assert latest.status_code == 200, latest.text
@@ -583,7 +583,7 @@ def test_upload_multiple_images_creates_one_message(client, tmp_path):
 
     response = client.post(
         "/api/messages/upload",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         data={
             "chat_id": str(chat_id),
             "caption": "  Наши фото  ",
@@ -624,7 +624,7 @@ def test_upload_rejects_more_than_ten_images(client, tmp_path):
 
     response = client.post(
         "/api/messages/upload",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         data={"chat_id": str(chat_id)},
         files=[("files", (f"{i}.png", PNG_BYTES + str(i).encode(), "image/png")) for i in range(11)],
     )
@@ -643,7 +643,7 @@ def test_single_file_upload_remains_compatible(client):
 
     response = client.post(
         "/api/messages/upload",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         data={"chat_id": str(chat_id)},
         files={"file": ("one.png", PNG_BYTES, "image/png")},
     )
@@ -661,7 +661,7 @@ def test_forward_and_delete_keep_or_clear_all_media_urls(client):
 
     uploaded = client.post(
         "/api/messages/upload",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         data={"chat_id": str(chat_id)},
         files=[
             ("files", ("a.png", PNG_BYTES, "image/png")),
@@ -673,7 +673,7 @@ def test_forward_and_delete_keep_or_clear_all_media_urls(client):
 
     forwarded = client.post(
         "/api/messages/forward",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"message_ids": [source["id"]], "chat_ids": [target_chat]},
     )
     assert forwarded.status_code == 200, forwarded.text
@@ -683,7 +683,7 @@ def test_forward_and_delete_keep_or_clear_all_media_urls(client):
 
     removed = client.delete(
         f"/api/messages/{source['id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert removed.status_code == 200, removed.text
     body = removed.json()["message"]
@@ -698,20 +698,20 @@ def test_personal_block_prevents_text_messages_until_unblocked(client):
 
     blocked = client.post(
         f"/api/blocks/{bob['user_id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert blocked.status_code == 204, blocked.text
 
     block_list = client.get(
         "/api/blocks",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert block_list.status_code == 200, block_list.text
     assert any(item["user_id"] == bob["user_id"] for item in block_list.json())
 
     rejected = client.post(
         "/api/messages",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
         json={"chat_id": chat_id, "text": "Сообщение после блокировки"},
     )
     assert rejected.status_code == 403, rejected.text
@@ -720,20 +720,20 @@ def test_personal_block_prevents_text_messages_until_unblocked(client):
     # Блокировка односторонняя: её автор по-прежнему может писать собеседнику.
     allowed = client.post(
         "/api/messages",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"chat_id": chat_id, "text": "Сообщение от автора блокировки"},
     )
     assert allowed.status_code == 200, allowed.text
 
     unblocked = client.delete(
         f"/api/blocks/{bob['user_id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert unblocked.status_code == 204, unblocked.text
 
     allowed_after_unblock = client.post(
         "/api/messages",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
         json={"chat_id": chat_id, "text": "Сообщение после разблокировки"},
     )
     assert allowed_after_unblock.status_code == 200, allowed_after_unblock.text

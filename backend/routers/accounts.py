@@ -53,12 +53,8 @@ def login(credentials: schemas.UserLogin, db: Session = Depends(get_db)):
         # не даём возможность перечислять аккаунты.
         raise HTTPException(status_code=401, detail="Неверный username или пароль")
 
-    # sub хранит username для читаемости, а доступ к аккаунту привязан к user_id:
-    # поэтому смена username не разлогинивает текущую сессию.
-    token = auth.create_access_token({"sub": user.username, "user_id": user.id})
+    # После проверки пароля клиент использует постоянный user_id без JWT.
     return {
-        "access_token": token,
-        "token_type": "bearer",
         "user_id": user.id,
         "username": user.username,
         "nickname": user.nickname,

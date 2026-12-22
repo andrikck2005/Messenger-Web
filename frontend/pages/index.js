@@ -7,7 +7,7 @@ import { Session } from "../shared/session.js";
 const rawChat = new URLSearchParams(window.location.search).get("chat");
 const chatId = Number(rawChat);
 
-if (Session.token() && rawChat !== null && Number.isInteger(chatId)) {
+if (Session.hasAccount() && rawChat !== null && Number.isInteger(chatId)) {
     window.location.replace(
         Session.isMobile() ? Session.chatUrl(chatId) : `${PATHS.DESKTOP}?chat=${chatId}`
     );

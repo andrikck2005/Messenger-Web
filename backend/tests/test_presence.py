@@ -104,7 +104,7 @@ def register_and_login(client: TestClient, prefix: str) -> dict:
 
 
 def auth(token: str) -> dict:
-    return {"Authorization": f"Bearer {token}"}
+    return {"X-User-ID": str(token)}
 
 
 def assert_presence(event: dict, user_id: int, online: bool):
@@ -124,23 +124,23 @@ def test_presence_event_and_snapshot(client):
     chat_response = client.post(
         "/api/chats",
         json={"username": bob["username"].lstrip("@")},
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert chat_response.status_code == 200, chat_response.text
     chat = chat_response.json()
     assert chat["peer_id"] == bob["user_id"]
 
-    chats = client.get("/api/chats", headers=auth(bob["access_token"])).json()["chats"]
+    chats = client.get("/api/chats", headers=auth(bob["user_id"])).json()["chats"]
     assert any(item["peer_id"] == alice["user_id"] for item in chats)
 
-    with client.websocket_connect(f"/ws/{bob['user_id']}?token={bob['access_token']}") as bob_socket:
+    with client.websocket_connect(f"/ws/{bob['user_id']}") as bob_socket:
         # Своё подключение тоже приходит событием
         assert_presence(bob_socket.receive_json(), bob["user_id"], True)
 
-        with client.websocket_connect(f"/ws/{alice['user_id']}?token={alice['access_token']}"):
+        with client.websocket_connect(f"/ws/{alice['user_id']}"):
             assert_presence(bob_socket.receive_json(), alice["user_id"], True)
 
-            snapshot = client.get("/api/presence", headers=auth(bob["access_token"]))
+            snapshot = client.get("/api/presence", headers=auth(bob["user_id"]))
             assert snapshot.status_code == 200
             data = snapshot.json()
             assert set(data["online"]) == {alice["user_id"], bob["user_id"]}
@@ -153,7 +153,7 @@ def test_presence_event_and_snapshot(client):
         # Сокет Алисы закрылся — Боб получает офлайн и время последней активности
         assert_presence(bob_socket.receive_json(), alice["user_id"], False)
 
-        snapshot = client.get("/api/presence", headers=auth(bob["access_token"])).json()
+        snapshot = client.get("/api/presence", headers=auth(bob["user_id"])).json()
         assert alice["user_id"] not in snapshot["online"]
         assert str(alice["user_id"]) in snapshot["last_seen"]
 
@@ -166,19 +166,19 @@ def test_typing_only_for_chat_members(client):
     chat = client.post(
         "/api/chats",
         json={"username": bob["username"].lstrip("@")},
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     ).json()
     # Чат, в котором Алисы нет: её typing туда попасть не должен
     foreign_chat = client.post(
         "/api/chats",
         json={"username": stranger["username"].lstrip("@")},
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     ).json()
 
-    with client.websocket_connect(f"/ws/{bob['user_id']}?token={bob['access_token']}") as bob_socket:
+    with client.websocket_connect(f"/ws/{bob['user_id']}") as bob_socket:
         bob_socket.receive_json()  # собственное online-событие
 
-        with client.websocket_connect(f"/ws/{alice['user_id']}?token={alice['access_token']}") as alice_socket:
+        with client.websocket_connect(f"/ws/{alice['user_id']}") as alice_socket:
             assert bob_socket.receive_json()["user_id"] == alice["user_id"]
 
             # Сначала чужой чат — событие должно быть проигнорировано,
@@ -211,19 +211,19 @@ def test_presence_snapshot_uses_own_contacts(client):
     response = client.post(
         "/api/contacts",
         json={"username": bob["username"].lstrip("@")},
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert response.status_code == 201, response.text
 
-    with client.websocket_connect(f"/ws/{bob['user_id']}?token={bob['access_token']}") as bob_socket:
+    with client.websocket_connect(f"/ws/{bob['user_id']}") as bob_socket:
         bob_socket.receive_json()  # собственное online-событие
 
-        alice_snapshot = client.get("/api/presence", headers=auth(alice["access_token"])).json()["online"]
+        alice_snapshot = client.get("/api/presence", headers=auth(alice["user_id"])).json()["online"]
         assert bob["user_id"] in alice_snapshot
 
         # Боб не сохранял Алису и общего чата нет — её статус ему не виден
-        with client.websocket_connect(f"/ws/{alice['user_id']}?token={alice['access_token']}"):
-            bob_snapshot = client.get("/api/presence", headers=auth(bob["access_token"])).json()["online"]
+        with client.websocket_connect(f"/ws/{alice['user_id']}"):
+            bob_snapshot = client.get("/api/presence", headers=auth(bob["user_id"])).json()["online"]
             assert alice["user_id"] not in bob_snapshot
 
 
@@ -235,18 +235,18 @@ def test_presence_only_for_related_users(client):
     chat = client.post(
         "/api/chats",
         json={"username": bob["username"].lstrip("@")},
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     ).json()
 
-    with client.websocket_connect(f"/ws/{bob['user_id']}?token={bob['access_token']}") as bob_socket:
+    with client.websocket_connect(f"/ws/{bob['user_id']}") as bob_socket:
         bob_socket.receive_json()  # собственное online-событие
 
-        with client.websocket_connect(f"/ws/{alice['user_id']}?token={alice['access_token']}"):
+        with client.websocket_connect(f"/ws/{alice['user_id']}"):
             assert bob_socket.receive_json()["user_id"] == alice["user_id"]
 
-            with client.websocket_connect(f"/ws/{stranger['user_id']}?token={stranger['access_token']}"):
+            with client.websocket_connect(f"/ws/{stranger['user_id']}"):
                 # Чужой пользователь не появился в снимке
-                snapshot = client.get("/api/presence", headers=auth(bob["access_token"])).json()["online"]
+                snapshot = client.get("/api/presence", headers=auth(bob["user_id"])).json()["online"]
                 assert stranger["user_id"] not in snapshot
                 assert set(snapshot) == {alice["user_id"], bob["user_id"]}
 
@@ -255,7 +255,7 @@ def test_presence_only_for_related_users(client):
                 sent = client.post(
                     "/api/messages",
                     json={"chat_id": chat["id"], "text": "привет"},
-                    headers=auth(alice["access_token"]),
+                    headers=auth(alice["user_id"]),
                 )
                 assert sent.status_code == 200, sent.text
                 event = bob_socket.receive_json()

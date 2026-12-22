@@ -75,8 +75,7 @@ async function createVideoThumbnail(file) {
 
 export const API = {
     async request(url, options = {}) {
-        // auth: false — запрос без токена (вход и регистрация): чужой 401
-        // не должен трогать активную сессию.
+        // auth: false — запрос без выбранного аккаунта (вход и регистрация).
         const { auth = true, ...fetchOptions } = options;
         const headers = {};
         // FormData: Content-Type с boundary браузер выставляет сам, вручную
@@ -84,8 +83,8 @@ export const API = {
         if (!(fetchOptions.body instanceof FormData)) {
             headers["Content-Type"] = "application/json";
         }
-        const token = auth ? Session.token() : null;
-        if (token) headers["Authorization"] = `Bearer ${token}`;
+        const userId = auth ? Session.userId() : null;
+        if (userId) headers["X-User-ID"] = String(userId);
 
         const response = await fetch(CONFIG.API_BASE + url, {
             // Данные чатов меняются постоянно. Без этого браузер может отдать
@@ -97,9 +96,6 @@ export const API = {
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) {
-            // Токен протух — убираем только этот аккаунт и возвращаем на вход.
-            // Ответ 401 на запрос без токена (неверный пароль) — обычная ошибка.
-            if (response.status === 401 && token) Session.expire(token);
             throw new Error(localizeErrorMessage(data.detail || `HTTP ${response.status}`));
         }
         return data;

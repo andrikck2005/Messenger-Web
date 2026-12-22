@@ -24,12 +24,11 @@ export const Realtime = {
 
     open() {
         const userId = Session.userId();
-        const token = Session.token();
-        if (!userId || !token) return;
+        if (!userId) return;
 
         const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
         this.socket = new WebSocket(
-            `${proto}//${window.location.host}/ws/${userId}?token=${encodeURIComponent(token)}`
+            `${proto}//${window.location.host}/ws/${userId}`
         );
         this.socket.onopen = () => {
             this.backoff = 1000;
@@ -46,7 +45,7 @@ export const Realtime = {
 
     // Пауза растёт от секунды до 15, чтобы не долбить сервер после долгого обрыва
     retry() {
-        if (!Session.token()) return;   // разлогинились — переподключаться незачем
+        if (!Session.hasAccount()) return;   // пользователь вышел — переподключаться незачем
         setTimeout(() => this.open(), this.backoff);
         this.backoff = Math.min(this.backoff * 2, 15000);
     },

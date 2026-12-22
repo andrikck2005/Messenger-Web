@@ -76,19 +76,19 @@ def register_and_login(client: TestClient, username: str) -> dict:
 
 
 def auth(token: str) -> dict:
-    return {"Authorization": f"Bearer {token}"}
+    return {"X-User-ID": str(token)}
 
 
 def create_group(client: TestClient, user: dict, name: str, user_ids: list[int]):
     return client.post(
         "/api/chats/group",
-        headers=auth(user["access_token"]),
+        headers=auth(user["user_id"]),
         json={"name": name, "user_ids": user_ids},
     )
 
 
 def find_chat(client: TestClient, user: dict, chat_id: int):
-    response = client.get("/api/chats", headers=auth(user["access_token"]))
+    response = client.get("/api/chats", headers=auth(user["user_id"]))
     assert response.status_code == 200, response.text
     return next(
         (chat for chat in response.json()["chats"] if chat["id"] == chat_id),
@@ -125,7 +125,7 @@ def test_create_group_and_list_it_for_members(client):
 
     members = client.get(
         f"/api/chats/{body['id']}/members",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
     assert members.status_code == 200, members.text
     member_rows = members.json()
@@ -170,14 +170,14 @@ def test_any_member_adds_but_only_owner_removes(client):
     # Посторонний не видит состав и не может его менять
     forbidden = client.get(
         f"/api/chats/{chat_id}/members",
-        headers=auth(carol["access_token"]),
+        headers=auth(carol["user_id"]),
     )
     assert forbidden.status_code == 403
 
     # Добавлять может любой участник, не только создатель
     added = client.post(
         f"/api/chats/{chat_id}/members",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
         json={"user_id": carol["user_id"]},
     )
     assert added.status_code == 200, added.text
@@ -185,14 +185,14 @@ def test_any_member_adds_but_only_owner_removes(client):
 
     duplicate = client.post(
         f"/api/chats/{chat_id}/members",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"user_id": carol["user_id"]},
     )
     assert duplicate.status_code == 409
 
     members = client.get(
         f"/api/chats/{chat_id}/members",
-        headers=auth(carol["access_token"]),
+        headers=auth(carol["user_id"]),
     )
     assert members.status_code == 200
     assert len(members.json()) == 3
@@ -203,14 +203,14 @@ def test_any_member_adds_but_only_owner_removes(client):
     # Обычный участник не может удалить другого
     forbidden_remove = client.delete(
         f"/api/chats/{chat_id}/members/{carol['user_id']}",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
     assert forbidden_remove.status_code == 403
 
     # Владелец — может
     removed = client.delete(
         f"/api/chats/{chat_id}/members/{carol['user_id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert removed.status_code == 204
     assert find_chat(client, carol, chat_id) is None
@@ -219,14 +219,14 @@ def test_any_member_adds_but_only_owner_removes(client):
     # Повторное удаление — 404
     removed_again = client.delete(
         f"/api/chats/{chat_id}/members/{carol['user_id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert removed_again.status_code == 404
 
     # Выйти из группы можно самостоятельно
     left = client.delete(
         f"/api/chats/{chat_id}/members/{bob['user_id']}",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
     assert left.status_code == 204
     assert find_chat(client, bob, chat_id) is None
@@ -244,7 +244,7 @@ def test_group_rename_and_access_rules(client):
 
     renamed = client.patch(
         f"/api/chats/{chat_id}",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
         json={"name": "Новое имя"},
     )
     assert renamed.status_code == 200, renamed.text
@@ -254,28 +254,28 @@ def test_group_rename_and_access_rules(client):
 
     blank = client.patch(
         f"/api/chats/{chat_id}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"name": "  "},
     )
     assert blank.status_code == 400
 
     too_long = client.patch(
         f"/api/chats/{chat_id}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"name": "я" * 51},
     )
     assert too_long.status_code == 400
 
     nothing = client.patch(
         f"/api/chats/{chat_id}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={},
     )
     assert nothing.status_code == 400
 
     forbidden = client.patch(
         f"/api/chats/{chat_id}",
-        headers=auth(outsider["access_token"]),
+        headers=auth(outsider["user_id"]),
         json={"name": "Чужая группа"},
     )
     assert forbidden.status_code == 403
@@ -283,13 +283,13 @@ def test_group_rename_and_access_rules(client):
     # Личный чат нельзя переименовать как группу
     private = client.post(
         "/api/chats",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"username": "group_rename_bob"},
     )
     assert private.status_code == 200, private.text
     private_patch = client.patch(
         f"/api/chats/{private.json()['id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"name": "Не группа"},
     )
     assert private_patch.status_code == 400
@@ -304,7 +304,7 @@ def test_group_avatar_upload_and_replace(client, tmp_path):
 
     uploaded = client.patch(
         f"/api/chats/{chat_id}",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
         files={"file": ("group.png", PNG_BYTES, "image/png")},
     )
     assert uploaded.status_code == 200, uploaded.text
@@ -319,7 +319,7 @@ def test_group_avatar_upload_and_replace(client, tmp_path):
     # Новый файл заменяет старый, старый удаляется после коммита
     replaced = client.patch(
         f"/api/chats/{chat_id}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         files={"file": ("new.png", PNG_BYTES + b"new", "image/png")},
     )
     assert replaced.status_code == 200, replaced.text
@@ -331,7 +331,7 @@ def test_group_avatar_upload_and_replace(client, tmp_path):
     # Название и файл можно передать одним запросом
     both = client.patch(
         f"/api/chats/{chat_id}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         data={"name": "Обновлённая"},
         files={"file": ("third.png", PNG_BYTES + b"third", "image/png")},
     )
@@ -343,21 +343,21 @@ def test_group_avatar_upload_and_replace(client, tmp_path):
     previous_url = both.json()["avatar_url"]
     not_image = client.patch(
         f"/api/chats/{chat_id}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         files={"file": ("note.txt", b"hello", "text/plain")},
     )
     assert not_image.status_code == 400
 
     spoofed = client.patch(
         f"/api/chats/{chat_id}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         files={"file": ("fake.png", b"not an image", "image/png")},
     )
     assert spoofed.status_code == 400
 
     too_big = client.patch(
         f"/api/chats/{chat_id}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         files={
             "file": (
                 "big.png",
@@ -375,7 +375,7 @@ def test_group_changes_are_published_over_websocket(client):
     bob = register_and_login(client, "group_ws_bob")
     carol = register_and_login(client, "group_ws_carol")
 
-    url = f"/ws/{alice['user_id']}?token={alice['access_token']}"
+    url = f"/ws/{alice['user_id']}"
     with client.websocket_connect(url) as socket:
         presence = socket.receive_json()
         assert presence["type"] == "presence"
@@ -389,7 +389,7 @@ def test_group_changes_are_published_over_websocket(client):
 
         renamed = client.patch(
             f"/api/chats/{chat_id}",
-            headers=auth(alice["access_token"]),
+            headers=auth(alice["user_id"]),
             json={"name": "Переименована"},
         )
         assert renamed.status_code == 200, renamed.text
@@ -397,7 +397,7 @@ def test_group_changes_are_published_over_websocket(client):
 
         added = client.post(
             f"/api/chats/{chat_id}/members",
-            headers=auth(alice["access_token"]),
+            headers=auth(alice["user_id"]),
             json={"user_id": carol["user_id"]},
         )
         assert added.status_code == 200, added.text
@@ -405,7 +405,7 @@ def test_group_changes_are_published_over_websocket(client):
 
         removed = client.delete(
             f"/api/chats/{chat_id}/members/{carol['user_id']}",
-            headers=auth(alice["access_token"]),
+            headers=auth(alice["user_id"]),
         )
         assert removed.status_code == 204
         assert socket.receive_json()["type"] == "chat_updated"
@@ -422,14 +422,14 @@ def test_group_messages_are_visible_to_members_only(client):
 
     sent = client.post(
         "/api/messages",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"chat_id": chat_id, "text": "Всем привет"},
     )
     assert sent.status_code == 200, sent.text
 
     history = client.get(
         f"/api/messages/{chat_id}",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
     assert history.status_code == 200, history.text
     messages = history.json()
@@ -440,12 +440,12 @@ def test_group_messages_are_visible_to_members_only(client):
     # Посторонний не может ни читать, ни писать в группу
     denied_read = client.get(
         f"/api/messages/{chat_id}",
-        headers=auth(outsider["access_token"]),
+        headers=auth(outsider["user_id"]),
     )
     assert denied_read.status_code == 403
     denied_write = client.post(
         "/api/messages",
-        headers=auth(outsider["access_token"]),
+        headers=auth(outsider["user_id"]),
         json={"chat_id": chat_id, "text": "Чужое сообщение"},
     )
     assert denied_write.status_code == 403
@@ -453,12 +453,12 @@ def test_group_messages_are_visible_to_members_only(client):
     # Удалённый участник теряет доступ к переписке
     removed = client.delete(
         f"/api/chats/{chat_id}/members/{bob['user_id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert removed.status_code == 204
     after_removal = client.get(
         f"/api/messages/{chat_id}",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
     assert after_removal.status_code == 403
 
@@ -477,10 +477,10 @@ def test_group_typing_event_contains_sender_nickname(client):
     assert created.status_code == 200, created.text
     chat_id = created.json()["id"]
 
-    with client.websocket_connect(f"/ws/{bob['user_id']}?token={bob['access_token']}") as bob_socket:
+    with client.websocket_connect(f"/ws/{bob['user_id']}") as bob_socket:
         bob_socket.receive_json()  # собственное online-событие
 
-        with client.websocket_connect(f"/ws/{alice['user_id']}?token={alice['access_token']}") as alice_socket:
+        with client.websocket_connect(f"/ws/{alice['user_id']}") as alice_socket:
             assert bob_socket.receive_json()["user_id"] == alice["user_id"]
 
             # Alice печатает в группе: Боб должен получить её ник, чтобы
@@ -504,7 +504,7 @@ def test_private_chat_still_works_after_group_changes(client):
 
     created = client.post(
         "/api/chats",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"username": "group_private_bob"},
     )
     assert created.status_code == 200, created.text
@@ -518,14 +518,14 @@ def test_private_chat_still_works_after_group_changes(client):
 
     sent = client.post(
         "/api/messages",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
         json={"chat_id": chat_id, "text": "Привет"},
     )
     assert sent.status_code == 200, sent.text
 
     messages = client.get(
         f"/api/messages/{chat_id}",
-        headers=auth(bob["access_token"]),
+        headers=auth(bob["user_id"]),
     )
     assert messages.status_code == 200, messages.text
     assert [message["text"] for message in messages.json()] == ["Привет"]
@@ -533,7 +533,7 @@ def test_private_chat_still_works_after_group_changes(client):
     # Групповые ручки не должны ломать личный чат
     members = client.get(
         f"/api/chats/{chat_id}/members",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert members.status_code == 400
 
@@ -550,7 +550,7 @@ def test_owner_leaving_passes_group_to_another_member(client):
 
     left = client.delete(
         f"/api/chats/{chat_id}/members/{alice['user_id']}",
-        headers=auth(alice["access_token"]),
+        headers=auth(alice["user_id"]),
     )
     assert left.status_code == 204
 
@@ -560,6 +560,6 @@ def test_owner_leaving_passes_group_to_another_member(client):
     owner, other = (bob, carol) if new_owner == bob["user_id"] else (carol, bob)
     removed = client.delete(
         f"/api/chats/{chat_id}/members/{other['user_id']}",
-        headers=auth(owner["access_token"]),
+        headers=auth(owner["user_id"]),
     )
     assert removed.status_code == 204
