@@ -154,8 +154,4 @@ export const Accounts = {
         writeRegistry(registry);
         return true;
     },
-
-    isExpired() {
-        return false;
-    }
 };

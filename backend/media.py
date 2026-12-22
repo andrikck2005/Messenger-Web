@@ -368,9 +368,7 @@ def delete_video(video_url: str | None) -> None:
 
 
 def delete_video_thumbnail(thumbnail_url: str | None) -> None:
-    if not thumbnail_url or not thumbnail_url.startswith(
-        VIDEO_THUMBNAILS_URL_PREFIX + "/"
-    ):
+    if not thumbnail_url or not thumbnail_url.startswith(VIDEO_THUMBNAILS_URL_PREFIX + "/"):
         return
     try:
         os.remove(os.path.join(VIDEO_THUMBNAILS_DIR, os.path.basename(thumbnail_url)))

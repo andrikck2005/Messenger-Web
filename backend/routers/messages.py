@@ -28,9 +28,7 @@ router = APIRouter(prefix="/api/messages", tags=["messages"])
 async def _read_image_upload(file: UploadFile) -> tuple[bytes, str]:
     """Читает картинку и проверяет формат по сигнатуре, а не по расширению."""
     if file.content_type and not file.content_type.startswith("image/"):
-        raise HTTPException(
-            status_code=400, detail="Можно отправлять только изображения"
-        )
+        raise HTTPException(status_code=400, detail="Можно отправлять только изображения")
 
     data = await file.read(media.MAX_IMAGE_SIZE + 1)
     if len(data) > media.MAX_IMAGE_SIZE:
@@ -49,10 +47,7 @@ async def _read_audio_upload(file: UploadFile) -> tuple[bytes, str]:
     content_type = (file.content_type or "").lower()
     # Браузерный MediaRecorder может прислать video/webm, хотя внутри только
     # звук: контейнер WebM общий, поэтому такой тип тоже принимаем.
-    if content_type and not (
-        content_type.startswith("audio/")
-        or content_type in ("video/webm", "application/ogg")
-    ):
+    if content_type and not (content_type.startswith("audio/") or content_type in ("video/webm", "application/ogg")):
         raise HTTPException(status_code=400, detail="Можно отправлять только аудио")
 
     data = await file.read(media.MAX_AUDIO_SIZE + 1)
@@ -118,9 +113,7 @@ def send_message(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_active_user),
 ):
-    result = services.create_message(
-        db, current_user, payload.chat_id, payload.text, payload.reply_to_id
-    )
+    result = services.create_message(db, current_user, payload.chat_id, payload.text, payload.reply_to_id)
 
     # Рассылка идёт после ответа, иначе WebSocket-событие обгоняет HTTP-ответ:
     # клиент получил бы событие раньше, чем узнал id своего сообщения, и показал
@@ -128,9 +121,7 @@ def send_message(
     # сессия базы не передаётся — к её выполнению она уже может быть закрыта.
     recipients = events.recipients_for(db, result, payload.chat_id)
     # Для канала sender_nickname — это название канала, а не имя владельца.
-    event = events.build_event(
-        result, payload.chat_id, result.sender_nickname or current_user.nickname
-    )
+    event = events.build_event(result, payload.chat_id, result.sender_nickname or current_user.nickname)
     background_tasks.add_task(events.publish, recipients, event)
 
     # Push получают все, кроме автора. Отправка идёт после ответа и не
@@ -197,9 +188,7 @@ def toggle_message_reaction(
     current_user: models.User = Depends(get_active_user),
 ):
     """Ставит, заменяет или снимает реакцию текущего пользователя на сообщение."""
-    result = services.toggle_message_reaction(
-        db, current_user, message_id, payload.emoji
-    )
+    result = services.toggle_message_reaction(db, current_user, message_id, payload.emoji)
     recipients = services.chat_member_ids(db, result.chat_id)
     actor_event = events.build_reactions_event(
         result.chat_id,
@@ -219,9 +208,7 @@ def toggle_message_reaction(
     # Push — только автору сообщения и только когда реакция появилась или
     # сменилась. Снятие реакции не повод присылать уведомление.
     if result.active_emoji:
-        author_id, preview = services.reaction_notification_target(
-            db, result.message_id
-        )
+        author_id, preview = services.reaction_notification_target(db, result.message_id)
         if author_id != current_user.id:
             background_tasks.add_task(
                 push.notify_message_reaction,
@@ -235,9 +222,7 @@ def toggle_message_reaction(
     return result
 
 
-@router.get(
-    "/{message_id}/reactions", response_model=schemas.MessageReactionsListResponse
-)
+@router.get("/{message_id}/reactions", response_model=schemas.MessageReactionsListResponse)
 def get_message_reactions(
     message_id: int,
     db: Session = Depends(get_db),
@@ -302,9 +287,7 @@ async def upload_image(
     if not uploads:
         raise HTTPException(status_code=400, detail="Выберите хотя бы одну фотографию")
     if len(uploads) > 10:
-        raise HTTPException(
-            status_code=400, detail="Можно прикрепить не больше 10 фотографий"
-        )
+        raise HTTPException(status_code=400, detail="Можно прикрепить не больше 10 фотографий")
 
     prepared = [await _read_image_upload(item) for item in uploads]
 
@@ -314,9 +297,7 @@ async def upload_image(
         try:
             for data, extension in prepared:
                 saved.append(media.save_image(data, extension))
-            result = services.create_image_message(
-                db, current_user, chat_id, saved, caption, reply_to_id
-            )
+            result = services.create_image_message(db, current_user, chat_id, saved, caption, reply_to_id)
         except Exception:
             # Сообщение не сохранилось — файлы-сироты на диске не нужны
             for media_url in saved:
@@ -326,9 +307,7 @@ async def upload_image(
 
     result, recipients = await run_in_threadpool(save)
     # Для канала sender_nickname — это название канала, а не имя владельца.
-    event = events.build_event(
-        result, chat_id, result.sender_nickname or current_user.nickname
-    )
+    event = events.build_event(result, chat_id, result.sender_nickname or current_user.nickname)
     background_tasks.add_task(events.publish, recipients, event)
 
     push_recipients = [user_id for user_id in recipients if user_id != current_user.id]
@@ -366,9 +345,7 @@ async def upload_voice(
     if duration <= 0:
         raise HTTPException(status_code=400, detail="Слишком короткая запись")
     if duration > media.MAX_AUDIO_DURATION:
-        raise HTTPException(
-            status_code=400, detail="Голосовое сообщение длиннее 5 минут"
-        )
+        raise HTTPException(status_code=400, detail="Голосовое сообщение длиннее 5 минут")
 
     data, extension = await _read_audio_upload(file)
 
@@ -392,9 +369,7 @@ async def upload_voice(
 
     result, recipients = await run_in_threadpool(save)
     # Для канала sender_nickname — это название канала, а не имя владельца.
-    event = events.build_event(
-        result, chat_id, result.sender_nickname or current_user.nickname
-    )
+    event = events.build_event(result, chat_id, result.sender_nickname or current_user.nickname)
     background_tasks.add_task(events.publish, recipients, event)
 
     push_recipients = [user_id for user_id in recipients if user_id != current_user.id]
@@ -455,9 +430,7 @@ async def upload_video_note(
 
     result, recipients = await run_in_threadpool(save)
     # Для канала sender_nickname — это название канала, а не имя владельца.
-    event = events.build_event(
-        result, chat_id, result.sender_nickname or current_user.nickname
-    )
+    event = events.build_event(result, chat_id, result.sender_nickname or current_user.nickname)
     background_tasks.add_task(events.publish, recipients, event)
 
     push_recipients = [user_id for user_id in recipients if user_id != current_user.id]
@@ -494,16 +467,12 @@ async def upload_music(
         content_type.startswith("audio/")
         or content_type in ("application/octet-stream", "application/ogg")
     ):
-        raise HTTPException(
-            status_code=400, detail="Можно отправлять только аудиофайлы"
-        )
+        raise HTTPException(status_code=400, detail="Можно отправлять только аудиофайлы")
 
     music_name = media.sanitize_upload_filename(file.filename, "audio")
     await file.seek(0)
     try:
-        music_url, music_size = await run_in_threadpool(
-            media.save_media_stream, file.file, "music"
-        )
+        music_url, music_size = await run_in_threadpool(media.save_media_stream, file.file, "music")
     except media.UploadTooLargeError as error:
         raise HTTPException(status_code=413, detail=str(error))
     except media.InvalidMediaError as error:
@@ -527,9 +496,7 @@ async def upload_music(
         return result, events.recipients_for(db, result, chat_id)
 
     result, recipients = await run_in_threadpool(save)
-    event = events.build_event(
-        result, chat_id, result.sender_nickname or current_user.nickname
-    )
+    event = events.build_event(result, chat_id, result.sender_nickname or current_user.nickname)
     background_tasks.add_task(events.publish, recipients, event)
     background_tasks.add_task(
         push.notify_new_message,
@@ -562,30 +529,21 @@ async def upload_video(
     if file.size is not None and file.size > media.MAX_MEDIA_FILE_SIZE:
         raise HTTPException(status_code=413, detail="Файл больше 500 МБ")
     content_type = (file.content_type or "").lower()
-    if content_type and not (
-        content_type.startswith("video/")
-        or content_type == "application/octet-stream"
-    ):
-        raise HTTPException(
-            status_code=400, detail="Можно отправлять только видеофайлы"
-        )
+    if content_type and not (content_type.startswith("video/") or content_type == "application/octet-stream"):
+        raise HTTPException(status_code=400, detail="Можно отправлять только видеофайлы")
 
     video_name = media.sanitize_upload_filename(file.filename, "video")
     thumbnail_data = await _read_image_upload(thumbnail)
     await file.seek(0)
     try:
-        video_url, video_size = await run_in_threadpool(
-            media.save_media_stream, file.file, "video"
-        )
+        video_url, video_size = await run_in_threadpool(media.save_media_stream, file.file, "video")
     except media.UploadTooLargeError as error:
         raise HTTPException(status_code=413, detail=str(error))
     except media.InvalidMediaError as error:
         raise HTTPException(status_code=400, detail=str(error))
 
     try:
-        video_thumbnail_url = await run_in_threadpool(
-            media.save_video_thumbnail, *thumbnail_data
-        )
+        video_thumbnail_url = await run_in_threadpool(media.save_video_thumbnail, *thumbnail_data)
     except Exception:
         media.delete_video(video_url)
         raise
@@ -610,9 +568,7 @@ async def upload_video(
         return result, events.recipients_for(db, result, chat_id)
 
     result, recipients = await run_in_threadpool(save)
-    event = events.build_event(
-        result, chat_id, result.sender_nickname or current_user.nickname
-    )
+    event = events.build_event(result, chat_id, result.sender_nickname or current_user.nickname)
     background_tasks.add_task(events.publish, recipients, event)
     background_tasks.add_task(
         push.notify_new_message,

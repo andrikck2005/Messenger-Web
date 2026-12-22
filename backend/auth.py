@@ -39,11 +39,7 @@ def get_current_user(
     """Resolve the selected account by its public id; this is not authentication."""
     if account_id is None or account_id <= 0:
         raise HTTPException(status_code=401, detail="X-User-ID header is required")
-    user = (
-        db.query(models.User)
-        .filter(models.User.id == account_id, models.User.deleted_at.is_(None))
-        .first()
-    )
+    user = db.query(models.User).filter(models.User.id == account_id, models.User.deleted_at.is_(None)).first()
     if not user:
         raise HTTPException(status_code=401, detail="Account not found")
     return user
