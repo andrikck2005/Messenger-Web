@@ -315,7 +315,8 @@ def save_media_stream(source, kind: str) -> tuple[str, int]:
             extension = detect_extension(head)
             if extension is None:
                 detail = (
-                    "Файл не является поддерживаемым аудио" if kind == "music"
+                    "Файл не является поддерживаемым аудио"
+                    if kind == "music"
                     else "Файл не является поддерживаемым видео"
                 )
                 raise InvalidMediaError(detail)

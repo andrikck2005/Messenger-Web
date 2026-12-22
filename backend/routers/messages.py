@@ -512,8 +512,14 @@ async def upload_music(
     def save():
         try:
             result = services.create_music_message(
-                db, current_user, chat_id, music_url, music_name,
-                music_size, caption, reply_to_id,
+                db,
+                current_user,
+                chat_id,
+                music_url,
+                music_name,
+                music_size,
+                caption,
+                reply_to_id,
             )
         except Exception:
             media.delete_music(music_url)
@@ -528,8 +534,11 @@ async def upload_music(
     background_tasks.add_task(
         push.notify_new_message,
         [user_id for user_id in recipients if user_id != current_user.id],
-        chat_id, result.sender_nickname or current_user.nickname,
-        result.text or "Музыка", None, result.id,
+        chat_id,
+        result.sender_nickname or current_user.nickname,
+        result.text or "Музыка",
+        None,
+        result.id,
     )
     return result
 
@@ -584,8 +593,15 @@ async def upload_video(
     def save():
         try:
             result = services.create_video_message(
-                db, current_user, chat_id, video_url, video_name,
-                video_size, video_thumbnail_url, caption, reply_to_id,
+                db,
+                current_user,
+                chat_id,
+                video_url,
+                video_name,
+                video_size,
+                video_thumbnail_url,
+                caption,
+                reply_to_id,
             )
         except Exception:
             media.delete_video(video_url)
@@ -601,8 +617,11 @@ async def upload_video(
     background_tasks.add_task(
         push.notify_new_message,
         [user_id for user_id in recipients if user_id != current_user.id],
-        chat_id, result.sender_nickname or current_user.nickname,
-        result.text or "Видео", None, result.id,
+        chat_id,
+        result.sender_nickname or current_user.nickname,
+        result.text or "Видео",
+        None,
+        result.id,
     )
     return result
 

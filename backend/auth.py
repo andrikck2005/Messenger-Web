@@ -20,7 +20,8 @@ def verify_password(plain_password: str, hashed_password: str | None) -> bool:
         return False
     try:
         return bcrypt.checkpw(
-            _password_bytes(plain_password), hashed_password.encode("utf-8")
+            _password_bytes(plain_password),
+            hashed_password.encode("utf-8"),
         )
     except ValueError:
         # Повреждённый хеш в базе
