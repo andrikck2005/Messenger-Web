@@ -307,6 +307,39 @@ export function messageMediaUrls(msg) {
     return msg.media_url ? [msg.media_url] : [];
 }
 
+export function messageMediaItems(msg) {
+    if (!msg || msg.is_deleted || !Array.isArray(msg.media_items)) return [];
+    return msg.media_items.filter((item) =>
+        item && (item.type === "image" || item.type === "video")
+        && typeof item.url === "string" && item.url
+    );
+}
+
+function createMixedMediaView(items, options) {
+    const grid = UI.el("div", options.classes.media);
+    grid.dataset.count = String(items.length);
+    items.forEach((item, index) => {
+        const cell = UI.el("div", options.classes.mediaItem);
+        if (item.type === "video") {
+            const video = UI.el("video", "message-video");
+            video.controls = true;
+            video.playsInline = true;
+            video.preload = "metadata";
+            video.src = CONFIG.API_BASE + item.url;
+            if (item.thumbnail_url) video.poster = CONFIG.API_BASE + item.thumbnail_url;
+            video.setAttribute("aria-label", item.name || "Видео");
+            video.addEventListener("click", (event) => event.stopPropagation());
+            cell.appendChild(video);
+        } else {
+            cell.appendChild(createImageView(
+                item.url, "", `Изображение ${index + 1} из ${items.length}`
+            ));
+        }
+        grid.appendChild(cell);
+    });
+    return grid;
+}
+
 function quotePreview(msg, options) {
     // У пересланной копии может не быть reply_to_id, но снимок цитаты есть.
     if (
@@ -410,11 +443,12 @@ export function renderMessage(msg, options) {
     row.__messageOptions = options;
     if (msg.is_deleted) row.classList.add("deleted");
 
+    const mediaItems = messageMediaItems(msg);
     const mediaUrls = messageMediaUrls(msg);
     const bubble = UI.el(
         "div",
         options.classes.bubble
-            + (mediaUrls.length ? " has-image" : "")
+            + (mediaItems.length || mediaUrls.length ? " has-image" : "")
             + (msg.audio_url ? " has-audio" : "")
             + (msg.video_note_url ? " has-video-note" : "")
             + (msg.music_url ? " has-music" : "")
@@ -482,8 +516,11 @@ export function renderMessage(msg, options) {
             bubble.appendChild(quoteNode);
         }
 
-        // Картинки идут первыми, подпись (если есть) — под ними
-        if (mediaUrls.length === 1) {
+        // Смешанный альбом сохраняет порядок изображений и видео.
+        if (mediaItems.length) {
+            bubble.appendChild(createMixedMediaView(mediaItems, options));
+        // Старые фотоальбомы продолжают отображаться прежним способом.
+        } else if (mediaUrls.length === 1) {
             bubble.appendChild(
                 createImageView(mediaUrls[0], options.classes.image)
             );
