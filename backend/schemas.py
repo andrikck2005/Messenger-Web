@@ -205,6 +205,14 @@ class MessageCommentsResponse(BaseModel):
     comments_count: int
 
 
+class MessageItem(BaseModel):
+    type: str
+    url: str
+    thumbnail_url: str | None = None
+    name: str | None = None
+    size: int | None = None
+
+
 class MessageResponse(BaseModel):
     id: int
     # У «Избранного» клиентский id -1, даже если в базе chat_id = NULL
@@ -216,6 +224,7 @@ class MessageResponse(BaseModel):
     media_url: str | None = None
     # Все картинки сообщения. У старых записей здесь только media_url.
     media_urls: list[str] = []
+    media_items: list[MessageItem] = []
     # Голосовое сообщение: относительный путь и длительность в секундах
     audio_url: str | None = None
     audio_duration: int | None = None

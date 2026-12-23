@@ -1258,6 +1258,26 @@ def message_media_urls(msg: models.Message) -> list[str]:
     return [msg.media_url] if msg.media_url else []
 
 
+def message_media_items(msg: models.Message) -> list[dict]:
+    """Return the ordered mixed media album stored as JSON."""
+    raw = getattr(msg, "media_items", None)
+    if not raw:
+        return []
+    try:
+        parsed = raw if isinstance(raw, list) else json.loads(raw)
+    except (TypeError, ValueError):
+        return []
+    if not isinstance(parsed, list):
+        return []
+    return [
+        item for item in parsed
+        if isinstance(item, dict)
+        and item.get("type") in ("image", "video")
+        and isinstance(item.get("url"), str)
+        and item["url"]
+    ]
+
+
 def encode_media_urls(urls: list[str] | None) -> str | None:
     """Складывает ссылки в JSON; пустой список хранится как NULL."""
     cleaned = [url for url in urls or [] if url]
@@ -1289,6 +1309,7 @@ def serialize_message(
         text=None if deleted else msg.text,
         media_url=None if deleted else msg.media_url,
         media_urls=[] if deleted else message_media_urls(msg),
+        media_items=[] if deleted else message_media_items(msg),
         audio_url=None if deleted else getattr(msg, "audio_url", None),
         audio_duration=None if deleted else getattr(msg, "audio_duration", None),
         video_note_url=None if deleted else getattr(msg, "video_note_url", None),
@@ -1827,6 +1848,7 @@ def _insert_message(
     reply_to_nickname: str | None = None,
     reply_to_text: str | None = None,
     forwarded_from_nickname: str | None = None,
+    media_items: list[dict] | None = None,
 ) -> models.Message:
     ensure_private_message_allowed(db, user, chat_id)
     urls = [url for url in media_urls or [] if url]
@@ -1839,6 +1861,7 @@ def _insert_message(
         text=text,
         media_url=urls[0] if urls else None,
         media_urls=encode_media_urls(urls),
+        media_items=json.dumps(media_items, ensure_ascii=False) if media_items else None,
         audio_url=audio_url,
         audio_duration=audio_duration,
         video_note_url=video_note_url,
@@ -1987,6 +2010,40 @@ def create_image_message(
     return serialize_message(
         msg,
         channel_title or user.nickname,
+        view_chat_id=chat_id,
+        views_count=1 if channel_title is not None else 0,
+    )
+
+
+def create_media_album_message(
+    db: Session,
+    user: models.User,
+    chat_id: int,
+    media_items: list[dict],
+    caption: str | None = None,
+    reply_to_id: int | None = None,
+) -> schemas.MessageResponse:
+    """Create one message for an ordered mixed photo/video album."""
+    if not 1 <= len(media_items) <= 10:
+        raise HTTPException(status_code=400, detail="Можно отправить от 1 до 10 файлов")
+    ensure_private_message_allowed(db, user, chat_id)
+    channel_title = _require_post_access(db, user, chat_id)
+    if channel_title is not None and reply_to_id is not None:
+        raise HTTPException(status_code=400, detail="В канале нельзя отвечать на посты")
+    image_urls = [item["url"] for item in media_items if item.get("type") == "image"]
+    text = caption.strip() if caption and caption.strip() else None
+    reply_nickname, reply_text = _reply_snapshot(db, user, chat_id, reply_to_id)
+    msg = _insert_message(
+        db, user, chat_id, text, reply_to_id,
+        media_urls=image_urls,
+        media_items=media_items,
+        reply_to_nickname=reply_nickname,
+        reply_to_text=reply_text,
+    )
+    if channel_title is not None:
+        record_message_views(db, user, [msg.id])
+    return serialize_message(
+        msg, channel_title or user.nickname,
         view_chat_id=chat_id,
         views_count=1 if channel_title is not None else 0,
     )

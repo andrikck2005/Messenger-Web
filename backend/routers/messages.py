@@ -1,3 +1,4 @@
+import json
 from fastapi import (
     APIRouter,
     BackgroundTasks,
@@ -318,6 +319,85 @@ async def upload_image(
         result.id,
     )
 
+    return result
+
+
+@router.post("/media-album", response_model=schemas.MessageResponse)
+async def upload_media_album(
+    background_tasks: BackgroundTasks,
+    chat_id: int = Form(...),
+    files: list[UploadFile] = File(...),
+    media_types: str = Form(...),
+    thumbnails: list[UploadFile] | None = File(None),
+    caption: str | None = Form(None),
+    reply_to_id: int | None = Form(None),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_active_user),
+):
+    """Upload up to ten images/videos and save their ordered URLs in one message."""
+    try:
+        types = json.loads(media_types)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Некорректный список медиафайлов")
+    if not isinstance(types, list) or len(types) != len(files) or not 1 <= len(files) <= 10:
+        raise HTTPException(status_code=400, detail="Можно отправить от 1 до 10 файлов")
+    if any(kind not in ("image", "video") for kind in types):
+        raise HTTPException(status_code=400, detail="Поддерживаются только изображения и видео")
+    thumbnail_iter = iter(thumbnails or [])
+    prepared = []
+    for upload, kind in zip(files, types):
+        if kind == "image":
+            prepared.append((kind, await _read_image_upload(upload), upload.filename, None))
+            continue
+        if upload.size is not None and upload.size > media.MAX_MEDIA_FILE_SIZE:
+            raise HTTPException(status_code=413, detail="Видео больше 500 МБ")
+        content_type = (upload.content_type or "").lower()
+        if content_type and not (content_type.startswith("video/") or content_type == "application/octet-stream"):
+            raise HTTPException(status_code=400, detail="Можно отправлять только видеофайлы")
+        thumbnail = next(thumbnail_iter, None)
+        if thumbnail is None:
+            raise HTTPException(status_code=400, detail="Для каждого видео требуется превью")
+        prepared.append((kind, None, upload.filename, await _read_image_upload(thumbnail)))
+
+    saved: list[tuple[str, str]] = []
+    def save():
+        items = []
+        try:
+            for index, (kind, image_data, filename, thumbnail_data) in enumerate(prepared):
+                if kind == "image":
+                    data, extension = image_data
+                    url = media.save_image(data, extension)
+                    saved.append(("image", url))
+                    items.append({"type": "image", "url": url})
+                else:
+                    upload = files[index]
+                    upload.file.seek(0)
+                    url, size = media.save_media_stream(upload.file, "video")
+                    saved.append(("video", url))
+                    thumb_url = media.save_video_thumbnail(*thumbnail_data)
+                    saved.append(("thumbnail", thumb_url))
+                    items.append({
+                        "type": "video", "url": url, "thumbnail_url": thumb_url,
+                        "name": media.sanitize_upload_filename(filename, "video"), "size": size,
+                    })
+            result = services.create_media_album_message(db, current_user, chat_id, items, caption, reply_to_id)
+        except Exception:
+            for kind, url in reversed(saved):
+                if kind == "image": media.delete_image(url)
+                elif kind == "video": media.delete_video(url)
+                else: media.delete_video_thumbnail(url)
+            raise
+        return result, events.recipients_for(db, result, chat_id)
+
+    result, recipients = await run_in_threadpool(save)
+    event = events.build_event(result, chat_id, result.sender_nickname or current_user.nickname)
+    background_tasks.add_task(events.publish, recipients, event)
+    background_tasks.add_task(
+        push.notify_new_message,
+        [user_id for user_id in recipients if user_id != current_user.id],
+        chat_id, result.sender_nickname or current_user.nickname,
+        result.text or "Медиафайлы", result.media_url, result.id,
+    )
     return result
 
 

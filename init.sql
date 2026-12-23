@@ -129,6 +129,7 @@ CREATE TABLE messages (
     media_url TEXT DEFAULT NULL,
     -- JSON-массив всех картинок; media_url хранит первую для старых клиентов.
     media_urls TEXT DEFAULT NULL,
+    media_items TEXT DEFAULT NULL,
     -- Голосовое сообщение: путь к файлу и длительность в секундах (до 300).
     audio_url TEXT DEFAULT NULL,
     audio_duration INTEGER DEFAULT NULL,
