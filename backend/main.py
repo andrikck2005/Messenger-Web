@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 import media
 import perf
 from jobs import worker_loop
-from routers import accounts, chats, contacts, messages, presence, push, ws
+from routers import accounts, chats, contacts, messages, presence, push, stats, ws
 
 # Схема создаётся через init.sql — он же единственный источник правды
 
@@ -34,6 +34,7 @@ app.include_router(contacts.router)
 app.include_router(messages.router)
 app.include_router(presence.router)
 app.include_router(push.router)
+app.include_router(stats.router)
 app.include_router(ws.router)
 
 # Фоновый воркер очистки данных удалённых аккаунтов (S3, Redis, индекс, push).
