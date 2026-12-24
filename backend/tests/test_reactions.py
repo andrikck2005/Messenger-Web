@@ -98,6 +98,12 @@ def receive_until_type(ws, event_type: str) -> dict:
     raise AssertionError(f"Expected event type {event_type}")
 
 
+def history(client: TestClient, user: dict, chat_id: int) -> list[dict]:
+    response = client.get(f"/api/messages/{chat_id}", headers=auth(user["user_id"]))
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
 def test_private_chat_toggle_replace_remove_and_authors(test_env):
     client, _ = test_env
     alice = register_and_login(client, "react_alice")
