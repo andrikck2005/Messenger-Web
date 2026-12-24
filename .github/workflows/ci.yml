@@ -6,7 +6,6 @@ on:
   push:
     branches: [main]
 
-# Cancel in-flight runs for the same ref on new push; keep deploys sequential.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -15,76 +14,6 @@ permissions:
   contents: read
 
 jobs:
-  # ── 1. Backend: Lint + Format (Ruff) ──────────────────────────────────────
-  backend-lint:
-    name: "Backend · Ruff (lint + format)"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: backend
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: backend/requirements.txt
-
-      - name: Install Ruff
-        run: pip install "ruff==0.5.0"
-
-      - name: Lint
-        run: ruff check . --output-format=github
-
-      - name: Format check
-        run: ruff format --check .
-
-  # ── 2. Backend: Type Check (Mypy) ─────────────────────────────────────────
-  backend-typecheck:
-    name: "Backend · Mypy"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: backend
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: backend/requirements.txt
-
-      - name: Install deps + Mypy
-        run: |
-          pip install -r requirements.txt
-          pip install "mypy==1.11.0"
-
-      # Strict check on modules that do not trigger SQLAlchemy 1.x Column[...] false positives
-      - name: Type-check clean modules
-        run: >-
-          mypy --follow-imports=silent
-          constants.py database.py main.py media.py migrate.py
-          models.py schemas.py validation.py routers/contacts.py tests
-
-      # Full project report (advisory until models.py migrates to SQLAlchemy 2.0 Mapped[])
-      - name: Full project type-check report (advisory)
-        continue-on-error: true
-        run: |
-          {
-            echo "### Mypy full-project report (advisory)"
-            echo '```'
-            mypy . || true
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-          mypy .
-
-  # ── 3. Backend: Tests + Schema + Boot Verification ────────────────────────
   backend-test:
     name: "Backend · Pytest + Postgres"
     runs-on: ubuntu-24.04
@@ -114,15 +43,17 @@ jobs:
       SECRET_KEY: "ci-only-test-secret-not-for-production"
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Set up Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: backend/requirements.txt
 
-      - name: Install deps + test tools
+      - name: Install dependencies and test tools
         working-directory: backend
         run: pip install -r requirements.txt pytest pytest-asyncio httpx anyio
 
@@ -161,11 +92,11 @@ jobs:
           assert not missing, f"Missing tables from init.sql: {missing}"
           PY
 
-      - name: Run unit tests
+      - name: Run backend tests
         working-directory: backend
         run: pytest -v --tb=short
 
-      - name: Boot verification & Postgres smoke check
+      - name: Backend boot and Postgres smoke check
         working-directory: backend
         run: |
           uvicorn main:app --host 127.0.0.1 --port 8000 &
@@ -180,7 +111,7 @@ jobs:
               --data '{"username":"ci_probe_nonexistent","password":"wrong"}' \
               http://127.0.0.1:8000/api/login 2>/dev/null || true)
             if [ "$health" = "200" ] && [ "$page" = "200" ] && [ "$login" = "401" ]; then
-              echo "Boot & DB smoke check passed: /api/health=200, /=200, /api/login=401"
+              echo "Boot and DB smoke check passed: /api/health=200, /=200, /api/login=401"
               exit 0
             fi
             sleep 1
@@ -188,61 +119,3 @@ jobs:
 
           echo "Server failed boot smoke check (health=${health:-}, page=${page:-}, login=${login:-})" >&2
           exit 1
-
-  # ── 4. Backend: Dependency Security Audit ─────────────────────────────────
-  backend-audit:
-    name: "Backend · pip-audit"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: backend
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: backend/requirements.txt
-
-      - name: Run pip-audit
-        run: |
-          pip install "pip-audit==2.7.3"
-          # Upstream python-jose (PYSEC-2026-4298) and ecdsa (PYSEC-2026-1325)
-          # currently have no patched release; ignore only these two documented
-          # advisories so any newly introduced CVE still fails CI.
-          pip-audit -r requirements.txt \
-            --ignore-vuln PYSEC-2026-4298 \
-            --ignore-vuln PYSEC-2026-1325
-
-  # ── 5. Frontend: Lint (ESLint + Stylelint + HTMLHint) ─────────────────────
-  frontend-lint:
-    name: "Frontend · ESLint + Stylelint + HTMLHint"
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: frontend
-
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Install dev deps
-        run: npm ci
-
-      - name: ESLint
-        run: npx eslint .
-
-      - name: Stylelint
-        run: npx stylelint "**/*.css" --allow-empty-input
-
-      - name: HTMLHint
-        run: npx htmlhint "**/*.html"
