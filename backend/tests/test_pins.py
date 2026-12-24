@@ -105,6 +105,12 @@ def chat_row(client: TestClient, user: dict, chat_id: int) -> dict | None:
     return next((chat for chat in chats(client, user) if chat["id"] == chat_id), None)
 
 
+def history(client: TestClient, user: dict, chat_id: int) -> list[dict]:
+    response = client.get(f"/api/messages/{chat_id}", headers=auth(user["user_id"]))
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
 def test_pin_unpin_and_delete_chat(client):
     alice = register_and_login(client, "pins_chat_alice")
     bob = register_and_login(client, "pins_chat_bob")
