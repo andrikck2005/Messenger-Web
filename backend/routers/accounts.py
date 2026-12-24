@@ -140,6 +140,25 @@ async def upload_wallpaper(
     return {"url": await run_in_threadpool(media.save_wallpaper, data, extension)}
 
 
+@router.post("/account/change-password")
+def change_password(
+    payload: schemas.PasswordChange,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(auth.get_active_user),
+):
+    """Проверяет текущий пароль и сохраняет новый bcrypt-хеш."""
+    if not auth.verify_password(payload.current_password, current_user.password_hash):
+        raise HTTPException(status_code=401, detail="Неверный текущий пароль")
+    if not payload.new_password:
+        raise HTTPException(status_code=400, detail="Новый пароль не может быть пустым")
+    if payload.current_password == payload.new_password:
+        raise HTTPException(status_code=400, detail="Новый пароль должен отличаться от текущего")
+
+    current_user.password_hash = auth.get_password_hash(payload.new_password)
+    db.commit()
+    return {"status": "password_changed"}
+
+
 @router.post("/account/delete")
 def delete_account(
     background_tasks: BackgroundTasks,
