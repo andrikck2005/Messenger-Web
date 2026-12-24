@@ -360,12 +360,14 @@ def test_favorites_deleted_message_edit_and_deleted_account(test_env):
     assert authors_after_user_del["total_count"] == 1
     assert [a["id"] for a in authors_after_user_del["authors"]] == [alice["user_id"]]
 
-    # Мягкое удаление сообщения очищает реакции и запрещает новые.
+    # Физическое удаление очищает реакции вместе с сообщением.
     deleted = client.delete(f"/api/messages/{msg['id']}", headers=auth(alice["user_id"]))
     assert deleted.status_code == 200, deleted.text
-    assert deleted.json()["message"]["reactions"] == []
-    assert react(client, alice, msg["id"], "👍").status_code == 400
-    assert client.get(f"/api/messages/{msg['id']}/reactions", headers=auth(alice["user_id"])).status_code == 400
+    assert deleted.json()["removed"] is True
+    assert deleted.json()["message"] is None
+    assert react(client, alice, msg["id"], "👍").status_code == 404
+    assert client.get(f"/api/messages/{msg['id']}/reactions", headers=auth(alice["user_id"])).status_code == 404
+    assert history(client, alice, chat_id) == []
 
 
 def test_websocket_message_reactions_privacy(test_env):
