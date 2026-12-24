@@ -1,9 +1,11 @@
 name: Deploy to server
 
-# Выкатываем каждый пуш в main. Пуш в feature-ветку деплой не запускает:
-# сначала изменения нужно влить в main.
+# Автодеплой запускается только после успешного CI (Pytest + Postgres).
+# Ручной запуск из Actions остаётся доступен.
 on:
-  push:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
 
@@ -18,6 +20,7 @@ permissions:
 jobs:
   deploy:
     name: Deploy
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
