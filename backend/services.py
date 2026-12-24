@@ -1159,6 +1159,72 @@ def subscribe_channel(db: Session, user: models.User, chat_id: int) -> schemas.C
     return _channel_response(db, chat, user)
 
 
+def list_channel_members(db: Session, user: models.User, chat_id: int) -> list[schemas.ChatMemberResponse]:
+    _require_channel_owner(db, user, chat_id)
+    members = (
+        db.query(models.User)
+        .join(models.ChatMember, models.ChatMember.user_id == models.User.id)
+        .filter(
+            models.ChatMember.chat_id == chat_id,
+            models.User.deleted_at.is_(None),
+        )
+        .order_by(models.User.nickname)
+        .all()
+    )
+    return [_serialize_member(member) for member in members]
+
+
+def add_channel_member(db: Session, user: models.User, chat_id: int, user_id: int) -> schemas.ChatMemberResponse:
+    _require_channel_owner(db, user, chat_id)
+    target = (
+        db.query(models.User)
+        .filter(models.User.id == user_id, models.User.deleted_at.is_(None))
+        .first()
+    )
+    if not target:
+        raise HTTPException(status_code=404, detail="Пользователь не найден")
+    existing = (
+        db.query(models.ChatMember)
+        .filter(models.ChatMember.chat_id == chat_id, models.ChatMember.user_id == user_id)
+        .first()
+    )
+    if existing:
+        raise HTTPException(status_code=409, detail="Пользователь уже подписан на канал")
+    db.add(models.ChatMember(chat_id=chat_id, user_id=user_id))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Пользователь уже подписан на канал")
+    return _serialize_member(target)
+
+
+def remove_channel_member(db: Session, user: models.User, chat_id: int, user_id: int) -> None:
+    _require_channel_owner(db, user, chat_id)
+    if user_id == user.id:
+        raise HTTPException(status_code=400, detail="Владелец не может удалить себя из канала")
+    member = (
+        db.query(models.ChatMember)
+        .filter(models.ChatMember.chat_id == chat_id, models.ChatMember.user_id == user_id)
+        .first()
+    )
+    if member is None:
+        raise HTTPException(status_code=404, detail="Подписчик не найден")
+    db.delete(member)
+    db.commit()
+
+
+def delete_channel(db: Session, user: models.User, chat_id: int) -> list[int]:
+    chat = _require_channel_owner(db, user, chat_id)
+    recipients = chat_member_ids(db, chat_id)
+    avatar_url = chat.avatar_url
+    db.delete(chat)
+    db.commit()
+    if avatar_url:
+        media.delete_group_avatar(avatar_url)
+    return recipients
+
+
 def unsubscribe_channel(db: Session, user: models.User, chat_id: int) -> schemas.ChatResponse:
     """Отписка. Владелец остаётся подписчиком, иначе канал потеряет автора."""
     chat = _get_chat(db, chat_id)
