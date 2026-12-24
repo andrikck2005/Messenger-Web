@@ -331,10 +331,8 @@ def test_readers_rejected_for_deleted_message_favorites_channel_and_missing(clie
     mark_read(client, bob, chat_id, msg["id"])
     deleted = client.delete(f"/api/messages/{msg['id']}", headers=auth(alice["user_id"]))
     assert deleted.status_code == 200
-    assert get_readers(client, alice, msg["id"]).status_code == 400
-    tombstone = history(client, alice, chat_id)[0]
-    assert tombstone["is_deleted"] is True
-    assert tombstone["read_by_count"] == 0
+    assert get_readers(client, alice, msg["id"]).status_code == 404
+    assert history(client, alice, chat_id) == []
 
     fav_msg = send(client, alice, -1, "Заметка")
     assert get_readers(client, alice, fav_msg["id"]).status_code == 400

@@ -205,6 +205,7 @@ def list_chats(db: Session, user: models.User) -> schemas.ChatListResponse:
         .filter(
             models.Message.chat_id.is_(None),
             models.Message.sender_id == user.id,
+            models.Message.is_deleted.isnot(True),
         )
         .order_by(models.Message.created_at.desc(), models.Message.id.desc())
         .first()
@@ -255,7 +256,13 @@ def list_chats(db: Session, user: models.User) -> schemas.ChatListResponse:
             models.ChatMember.is_muted,
         )
         .join(models.ChatMember, models.ChatMember.chat_id == models.Chat.id)
-        .outerjoin(last_msg, models.Chat.last_message_id == last_msg.id)
+        .outerjoin(
+            last_msg,
+            and_(
+                models.Chat.last_message_id == last_msg.id,
+                last_msg.is_deleted.isnot(True),
+            ),
+        )
         .filter(
             models.ChatMember.user_id == user.id,
             # Удалённый пользователем чат скрыт до нового сообщения.
@@ -395,7 +402,7 @@ def _message_preview(
 ) -> str | None:
     """Превью для списка чатов: у сообщения только с картинкой текста нет."""
     if is_deleted:
-        return "Сообщение удалено"
+        return None
     if text:
         return text
     if video_note_url:
@@ -1218,8 +1225,7 @@ def delete_channel(db: Session, user: models.User, chat_id: int) -> list[int]:
     chat = _require_channel_owner(db, user, chat_id)
     recipients = chat_member_ids(db, chat_id)
     avatar_url = chat.avatar_url
-    db.delete(chat)
-    db.commit()
+    _purge_chat(db, chat)
     if avatar_url:
         media.delete_group_avatar(avatar_url)
     return recipients
@@ -1675,10 +1681,13 @@ def list_messages(
         query = query.filter(
             models.Message.chat_id.is_(None),
             models.Message.sender_id == user.id,
+            models.Message.is_deleted.isnot(True),
         )
     else:
-        # Удалённые сообщения остаются в ленте заглушками
-        query = query.filter(models.Message.chat_id == chat_id)
+        query = query.filter(
+            models.Message.chat_id == chat_id,
+            models.Message.is_deleted.isnot(True),
+        )
 
     if before_id is not None:
         query = query.filter(models.Message.id < before_id)
@@ -1874,7 +1883,7 @@ def _reply_snapshot(
         )
 
     if target.is_deleted:
-        preview = "Сообщение удалено"
+        raise HTTPException(status_code=404, detail="Сообщение не найдено")
     elif target.text:
         preview = target.text
     elif getattr(target, "video_note_url", None):
@@ -2343,8 +2352,112 @@ def edit_message(
     return _serialize_for_user(db, user, msg)
 
 
+
+def _message_attachment_urls(msg: models.Message) -> set[str]:
+    urls = set(message_media_urls(msg))
+    if msg.media_url:
+        urls.add(msg.media_url)
+    urls.update(
+        item["url"]
+        for item in message_media_items(msg)
+        if isinstance(item.get("url"), str) and item["url"]
+    )
+    for field in (
+        "audio_url", "video_note_url", "music_url",
+        "video_url", "video_thumbnail_url",
+    ):
+        value = getattr(msg, field, None)
+        if isinstance(value, str) and value:
+            urls.add(value)
+    return urls
+
+
+def _delete_message_media_url(url: str) -> None:
+    """Вызывает только штатный удалитель для принадлежащих приложению файлов."""
+    if url.startswith(media.IMAGES_URL_PREFIX + "/"):
+        media.delete_image(url)
+    elif url.startswith(media.AUDIO_URL_PREFIX + "/"):
+        media.delete_audio(url)
+    elif url.startswith(media.VIDEO_NOTES_URL_PREFIX + "/"):
+        media.delete_video_note(url)
+    elif url.startswith(media.MUSIC_URL_PREFIX + "/"):
+        media.delete_music(url)
+    elif url.startswith(media.VIDEOS_URL_PREFIX + "/"):
+        media.delete_video(url)
+    elif url.startswith(media.VIDEO_THUMBNAILS_URL_PREFIX + "/"):
+        media.delete_video_thumbnail(url)
+
+
+def _delete_unreferenced_message_media(db: Session, candidate_urls: set[str]) -> None:
+    if not candidate_urls:
+        return
+    referenced: set[str] = set()
+    for remaining in db.query(models.Message).all():
+        referenced.update(_message_attachment_urls(remaining))
+    for url in candidate_urls - referenced:
+        _delete_message_media_url(url)
+
+
+def _purge_chat(db: Session, chat: models.Chat) -> None:
+    """Физически удаляет историю, связи и файлы чата, не затрагивая аккаунты."""
+    messages = db.query(models.Message).filter(models.Message.chat_id == chat.id).all()
+    message_ids = [msg.id for msg in messages]
+    media_urls: set[str] = set()
+    for msg in messages:
+        media_urls.update(_message_attachment_urls(msg))
+
+    if message_ids:
+        db.query(models.Message).filter(
+            models.Message.reply_to_id.in_(message_ids)
+        ).update(
+            {
+                models.Message.reply_to_id: None,
+                models.Message.reply_to_nickname: None,
+                models.Message.reply_to_text: None,
+            },
+            synchronize_session=False,
+        )
+        db.query(models.Chat).filter(
+            models.Chat.last_message_id.in_(message_ids)
+        ).update({models.Chat.last_message_id: None}, synchronize_session=False)
+        db.query(models.MessageReaction).filter(
+            models.MessageReaction.message_id.in_(message_ids)
+        ).delete(synchronize_session=False)
+        db.query(models.MessageView).filter(
+            models.MessageView.message_id.in_(message_ids)
+        ).delete(synchronize_session=False)
+        db.query(models.MessageComment).filter(
+            models.MessageComment.message_id.in_(message_ids)
+        ).delete(synchronize_session=False)
+        db.query(models.Message).filter(
+            models.Message.id.in_(message_ids)
+        ).delete(synchronize_session=False)
+
+    db.query(models.ChatMember).filter(
+        models.ChatMember.chat_id == chat.id
+    ).delete(synchronize_session=False)
+    db.query(models.Chat).filter(models.Chat.id == chat.id).update(
+        {models.Chat.last_message_id: None}, synchronize_session=False
+    )
+    db.delete(chat)
+    db.commit()
+    _delete_unreferenced_message_media(db, media_urls)
+
+
+def delete_chat(db: Session, user: models.User, chat_id: int) -> list[int]:
+    """Личный чат удаляется у обоих участников; группы по-прежнему скрываются локально."""
+    chat = _get_chat(db, chat_id)
+    _require_member_row(db, user, chat_id)
+    if chat.type != "private":
+        hide_chat(db, user, chat_id)
+        return [user.id]
+    recipients = chat_member_ids(db, chat_id)
+    _purge_chat(db, chat)
+    return recipients
+
+
 def delete_messages(db: Session, user: models.User, message_ids: list[int]) -> list[schemas.MessageRemovedResponse]:
-    """Удаляет свои сообщения: заглушка в чате или копия из «Избранного»."""
+    """Безвозвратно удаляет сообщения и их вложения."""
     ids: list[int] = []
     for raw_id in message_ids:
         message_id = int(raw_id)
@@ -2362,70 +2475,66 @@ def delete_messages(db: Session, user: models.User, message_ids: list[int]) -> l
     for msg in ordered:
         _require_own_message(db, user, msg)
         if msg.is_deleted:
-            raise HTTPException(
-                status_code=400,
-                detail="Сообщение уже удалено",
-            )
+            raise HTTPException(status_code=404, detail="Сообщение не найдено")
 
+    media_urls: set[str] = set()
+    affected_chats: set[int] = set()
     results: list[schemas.MessageRemovedResponse] = []
     for msg in ordered:
-        # Все ответы на удалённый оригинал должны показать заглушку в цитате.
-        db.query(models.Message).filter(models.Message.reply_to_id == msg.id).update(
-            {models.Message.reply_to_text: "Сообщение удалено"},
-            synchronize_session=False,
-        )
-
-        if msg.chat_id is None:
-            # В «Избранном» копия исчезает без заглушки. Ссылку на неё
-            # обнуляем вручную: SQLite в тестах не применяет ON DELETE SET NULL.
-            db.query(models.Message).filter(models.Message.reply_to_id == msg.id).update(
-                {models.Message.reply_to_id: None},
-                synchronize_session=False,
-            )
-            message_id = msg.id
-            db.delete(msg)
-            results.append(
-                schemas.MessageRemovedResponse(
-                    id=message_id,
-                    chat_id=FAVORITES_CHAT_ID,
-                    removed=True,
-                    message=None,
-                )
-            )
-            continue
-
-        msg.is_deleted = True
-        msg.text = None
-        msg.media_url = None
-        msg.media_urls = None
-        msg.audio_url = None
-        msg.audio_duration = None
-        msg.video_note_url = None
-        msg.video_note_duration = None
-        msg.music_url = None
-        msg.music_name = None
-        msg.music_size = None
-        msg.video_url = None
-        msg.video_name = None
-        msg.video_size = None
-        msg.video_thumbnail_url = None
-        # Удалённое сообщение больше не может висеть в закреплённых.
-        msg.is_pinned = False
-        msg.pinned_at = None
-        msg.pinned_by_id = None
-        db.query(models.MessageReaction).filter(models.MessageReaction.message_id == msg.id).delete(
-            synchronize_session=False
-        )
+        media_urls.update(_message_attachment_urls(msg))
+        if msg.chat_id is not None:
+            affected_chats.add(msg.chat_id)
         results.append(
             schemas.MessageRemovedResponse(
                 id=msg.id,
-                chat_id=msg.chat_id,
-                removed=False,
-                message=_serialize_for_user(db, user, msg),
+                chat_id=msg.chat_id if msg.chat_id is not None else FAVORITES_CHAT_ID,
+                removed=True,
+                message=None,
             )
         )
 
+    db.query(models.Message).filter(
+        models.Message.reply_to_id.in_(ids)
+    ).update(
+        {
+            models.Message.reply_to_id: None,
+            models.Message.reply_to_nickname: None,
+            models.Message.reply_to_text: None,
+        },
+        synchronize_session=False,
+    )
+    db.query(models.Chat).filter(
+        models.Chat.last_message_id.in_(ids)
+    ).update({models.Chat.last_message_id: None}, synchronize_session=False)
+    db.query(models.MessageReaction).filter(
+        models.MessageReaction.message_id.in_(ids)
+    ).delete(synchronize_session=False)
+    db.query(models.MessageView).filter(
+        models.MessageView.message_id.in_(ids)
+    ).delete(synchronize_session=False)
+    db.query(models.MessageComment).filter(
+        models.MessageComment.message_id.in_(ids)
+    ).delete(synchronize_session=False)
+    db.query(models.Message).filter(
+        models.Message.id.in_(ids)
+    ).delete(synchronize_session=False)
+
+    for affected_chat_id in affected_chats:
+        latest_id = (
+            db.query(models.Message.id)
+            .filter(models.Message.chat_id == affected_chat_id)
+            .order_by(models.Message.id.desc())
+            .first()
+        )
+        db.query(models.Chat).filter(
+            models.Chat.id == affected_chat_id
+        ).update(
+            {models.Chat.last_message_id: latest_id[0] if latest_id else None},
+            synchronize_session=False,
+        )
+
     db.commit()
+    _delete_unreferenced_message_media(db, media_urls)
     return results
 
 

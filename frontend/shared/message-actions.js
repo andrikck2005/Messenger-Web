@@ -1179,20 +1179,13 @@ export const MessageActions = {
             const box = this.box();
 
             for (const item of results) {
-                if (item.removed) removeMessageRow(box, item.id);
-                else if (item.message) {
-                    updateMessageRow(box, item.message, this.messageOptions());
-                }
+                removeMessageRow(box, item.id);
                 this.markQuotesDeleted(box, item.id);
                 this.selected.delete(item.id);
             }
 
             this.exitSelection();
-            UI.toast(
-                results.length === 1 && results[0].removed
-                    ? "Удалено из «Избранного»"
-                    : "Сообщение удалено"
-            );
+            UI.toast(results.length === 1 ? "Сообщение удалено" : "Сообщения удалены");
             await this.changed();
         } catch (err) {
             UI.toast(err.message);
@@ -1201,13 +1194,13 @@ export const MessageActions = {
 
     markQuotesDeleted(box, messageId) {
         if (!box) return;
-        for (const quote of box.querySelectorAll(
-            `.message-quote[data-reply-id="${messageId}"]`
-        )) {
-            const text = quote.querySelector(".message-quote-text");
-            if (text) text.textContent = "Сообщение удалено";
-            quote.classList.remove("clickable");
-            quote.removeAttribute("title");
+        for (const row of box.querySelectorAll("[data-msg-id]")) {
+            const message = row.__message;
+            if (!message || Number(message.reply_to_id) !== Number(messageId)) continue;
+            message.reply_to_id = null;
+            message.reply_to_nickname = null;
+            message.reply_to_text = null;
+            row.replaceWith(renderMessage(message, this.messageOptions()));
         }
     },
 
@@ -1234,11 +1227,7 @@ export const MessageActions = {
         }
 
         const box = this.box();
-        if (msg.removed || chatId === CONFIG.FAVORITES_CHAT_ID) {
-            removeMessageRow(box, msg.id);
-        } else {
-            updateMessageRow(box, msg, this.messageOptions());
-        }
+        removeMessageRow(box, msg.id);
         if (Number(msg.id) === this.readersMessageId) {
             this.closeReadersModal();
         }
@@ -1846,9 +1835,7 @@ export const MessageActions = {
         title.textContent = count === 1
             ? "Удалить сообщение?"
             : `Удалить ${count} сообщений?`;
-        text.textContent = this.getChatId() === CONFIG.FAVORITES_CHAT_ID
-            ? "Копии исчезнут из «Избранного». В чатах оригиналы останутся."
-            : "В чате появится заглушка «Сообщение удалено».";
+        text.textContent = "Сообщение и его вложения будут удалены без возможности восстановления.";
 
         modal.classList.remove("hidden");
         modal.setAttribute("aria-hidden", "false");

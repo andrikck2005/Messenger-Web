@@ -234,7 +234,4 @@ def test_voice_reply_forward_and_delete(client):
         headers=auth(alice["user_id"]),
     )
     assert history.status_code == 200, history.text
-    tombstone = next(row for row in history.json() if row["id"] == original["id"])
-    assert tombstone["is_deleted"] is True
-    assert tombstone["audio_url"] is None
-    assert tombstone["audio_duration"] is None
+    assert all(row["id"] != original["id"] for row in history.json())

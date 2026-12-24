@@ -437,14 +437,11 @@ def delete_chat(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(get_active_user),
 ):
-    """Убрать чат из списка текущего пользователя.
-
-    Сообщения и группа остаются: новое сообщение вернёт чат в список.
-    """
-    services.hide_chat(db, current_user, chat_id)
+    """Удаляет личный диалог у обоих участников; групповой чат скрывает локально."""
+    recipients = services.delete_chat(db, current_user, chat_id)
     background_tasks.add_task(
         events.publish,
-        [current_user.id],
+        recipients,
         events.build_chat_event(chat_id),
     )
     return Response(status_code=204)

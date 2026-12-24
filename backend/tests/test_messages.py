@@ -118,7 +118,7 @@ def history(client: TestClient, user: dict, chat_id: int) -> list[dict]:
     return response.json()
 
 
-def test_reply_saves_quote_snapshot_and_allows_deleted_target(client):
+def test_reply_saves_quote_snapshot_and_clears_deleted_target(client):
     alice = register_and_login(client, "msg_reply_alice")
     bob = register_and_login(client, "msg_reply_bob")
     carol = register_and_login(client, "msg_reply_carol")
@@ -147,20 +147,25 @@ def test_reply_saves_quote_snapshot_and_allows_deleted_target(client):
     )
     assert wrong_chat.status_code == 400
 
-    # Удалённый оригинал остаётся доступен как цитата-заглушка
     removed = client.delete(
         f"/api/messages/{original['id']}",
         headers=auth(bob["user_id"]),
     )
     assert removed.status_code == 200, removed.text
+    assert removed.json()["removed"] is True
+    assert removed.json()["message"] is None
 
     rows = history(client, alice, chat_id)
     existing_reply = next(row for row in rows if row["id"] == reply["id"])
-    assert existing_reply["reply_to_text"] == "Сообщение удалено"
+    assert existing_reply["reply_to_id"] is None
+    assert existing_reply["reply_to_text"] is None
 
-    reply_to_tombstone = send(client, alice, chat_id, "Ответ на удалённое", original["id"])
-    assert reply_to_tombstone["reply_to_text"] == "Сообщение удалено"
-    assert reply_to_tombstone["reply_to_nickname"] == bob["nickname"]
+    reply_to_deleted = client.post(
+        "/api/messages",
+        headers=auth(alice["user_id"]),
+        json={"chat_id": chat_id, "text": "Ответ на удалённое", "reply_to_id": original["id"]},
+    )
+    assert reply_to_deleted.status_code == 404
 
 
 def test_edit_own_text_and_reject_foreign_or_empty(client):
@@ -205,7 +210,7 @@ def test_edit_own_text_and_reject_foreign_or_empty(client):
         headers=auth(alice["user_id"]),
         json={"text": "После удаления"},
     )
-    assert too_late.status_code == 400
+    assert too_late.status_code == 404
 
 
 def test_edit_replaces_image_but_keeps_old_file_for_forwards(client, tmp_path):
@@ -255,7 +260,7 @@ def test_edit_replaces_image_but_keeps_old_file_for_forwards(client, tmp_path):
     assert cleared.json()["media_url"] == body["media_url"]
 
 
-def test_delete_creates_tombstone_and_batch_is_atomic(client):
+def test_delete_permanently_removes_messages_and_batch_is_atomic(client):
     alice = register_and_login(client, "msg_delete_alice")
     bob = register_and_login(client, "msg_delete_bob")
     chat_id = create_chat(client, alice, bob)
@@ -285,22 +290,17 @@ def test_delete_creates_tombstone_and_batch_is_atomic(client):
     )
     assert deleted.status_code == 200, deleted.text
     body = deleted.json()
-    assert body["removed"] is False
-    assert body["message"]["is_deleted"] is True
-    assert body["message"]["text"] is None
+    assert body["removed"] is True
+    assert body["message"] is None
 
     rows = history(client, alice, chat_id)
-    tombstone = next(row for row in rows if row["id"] == own["id"])
-    assert tombstone["is_deleted"] is True
-    assert tombstone["text"] is None
-    assert tombstone["sender_nickname"] == alice["nickname"]
-    assert tombstone["created_at"]
+    assert all(row["id"] != own["id"] for row in rows)
 
     repeated = client.delete(
         f"/api/messages/{own['id']}",
         headers=auth(alice["user_id"]),
     )
-    assert repeated.status_code == 400
+    assert repeated.status_code == 404
 
     first = send(client, alice, chat_id, "Первое")
     second = send(client, alice, chat_id, "Второе")
@@ -312,8 +312,10 @@ def test_delete_creates_tombstone_and_batch_is_atomic(client):
     assert batch.status_code == 200, batch.text
     batch_body = batch.json()
     assert len(batch_body) == 2
-    assert all(item["removed"] is False for item in batch_body)
-    assert all(item["message"]["is_deleted"] for item in batch_body)
+    assert all(item["removed"] is True for item in batch_body)
+    assert all(item["message"] is None for item in batch_body)
+    remaining = history(client, alice, chat_id)
+    assert all(item["id"] not in {first["id"], second["id"]} for item in remaining)
 
 
 def test_favorites_store_notes_and_replies_without_star_api(client):
@@ -360,7 +362,7 @@ def test_favorites_store_notes_and_replies_without_star_api(client):
     rows = history(client, alice, FAVORITES_CHAT_ID)
     assert [row["id"] for row in rows] == [reply["id"]]
     assert rows[0]["reply_to_id"] is None
-    assert rows[0]["reply_to_text"] == "Сообщение удалено"
+    assert rows[0]["reply_to_text"] is None
 
 
 def test_forward_creates_n_times_m_copies_and_can_keep_reply(client):
@@ -513,13 +515,36 @@ def test_chat_list_preview_tracks_last_message(client):
     assert uploaded.status_code == 200, uploaded.text
     assert chat_preview(bob)["last_message"] == "📷 Изображение"
 
-    # После удаления последнего сообщения остаётся заглушка, а не пустота
+    # После удаления вложения превью возвращается к последнему оставшемуся сообщению
     client.delete(
         f"/api/messages/{uploaded.json()['id']}",
         headers=auth(alice["user_id"]),
     )
-    assert chat_preview(alice)["last_message"] == "Сообщение удалено"
+    assert chat_preview(alice)["last_message"] == "Последнее сообщение"
 
+
+
+
+def test_delete_private_chat_removes_shared_history_but_keeps_accounts(client):
+    alice = register_and_login(client, "chat_purge_alice")
+    bob = register_and_login(client, "chat_purge_bob")
+    chat_id = create_chat(client, alice, bob)
+    send(client, alice, chat_id, "История Алисы")
+    send(client, bob, chat_id, "История Боба")
+
+    deleted = client.delete(f"/api/chats/{chat_id}", headers=auth(alice["user_id"]))
+    assert deleted.status_code == 204
+
+    for user in (alice, bob):
+        inaccessible = client.get(
+            f"/api/messages/{chat_id}",
+            headers=auth(user["user_id"]),
+        )
+        assert inaccessible.status_code in (403, 404)
+
+    recreated_id = create_chat(client, alice, bob)
+    assert history(client, alice, recreated_id) == []
+    assert history(client, bob, recreated_id) == []
 
 def test_history_is_paginated_by_before_id(client):
     alice = register_and_login(client, "msg_page_alice")
