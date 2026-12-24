@@ -140,8 +140,8 @@ def test_pin_unpin_and_delete_chat(client):
     assert response.json()["is_pinned"] is False
     assert chat_row(client, alice, first_chat)["is_pinned"] is False
 
-    # «Избранное» удалять нельзя, а несуществующий чат — 404.
-    assert client.delete("/api/chats/-1", headers=auth(alice["user_id"])).status_code == 400
+    # «Избранное» — виртуальный чат, у него нет удаляемой записи.
+    assert client.delete("/api/chats/-1", headers=auth(alice["user_id"])).status_code == 404
     assert (
         client.delete(f"/api/chats/{first_chat + second_chat + 1000}", headers=auth(alice["user_id"])).status_code
         == 404
@@ -154,20 +154,19 @@ def test_pin_unpin_and_delete_chat(client):
     assert response.status_code == 204, response.text
     assert chat_row(client, alice, first_chat) is None
 
-    # История и второй участник никуда не делись.
-    assert chat_row(client, bob, first_chat) is not None
-    history = client.get(
-        f"/api/messages/{first_chat}",
-        headers=auth(alice["user_id"]),
-    )
-    assert history.status_code == 200, history.text
-    assert len(history.json()) == 2
+    # Личный диалог удалён у обоих участников вместе с историей.
+    assert chat_row(client, bob, first_chat) is None
+    assert chat_row(client, alice, first_chat) is None
 
-    # Новое сообщение возвращает чат в список удалившему.
-    send(client, bob, first_chat, "Чат вернулся")
-    restored = chat_row(client, alice, first_chat)
+    # Повторное открытие диалога создаёт новую пустую запись.
+    recreated_chat = create_chat(client, alice, bob)
+    assert recreated_chat != first_chat
+    assert history(client, alice, recreated_chat) == []
+
+    send(client, bob, recreated_chat, "Новый диалог")
+    restored = chat_row(client, alice, recreated_chat)
     assert restored is not None
-    assert restored["last_message"] == "Чат вернулся"
+    assert restored["last_message"] == "Новый диалог"
 
 
 def test_favorites_can_be_pinned_and_unpinned_like_a_chat(client):
@@ -291,13 +290,13 @@ def test_deleted_pinned_message_disappears(client):
     assert pinned.status_code == 200, pinned.text
     assert pinned.json()["message"] is None
 
-    # Закрепить заглушку уже нельзя.
+    # Физически удалённое сообщение больше не существует.
     assert (
         client.post(
             f"/api/messages/{message['id']}/pin",
             headers=auth(alice["user_id"]),
         ).status_code
-        == 400
+        == 404
     )
 
 

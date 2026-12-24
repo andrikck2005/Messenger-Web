@@ -474,7 +474,7 @@ def test_forward_creates_n_times_m_copies_and_can_keep_reply(client):
             "keep_reply": False,
         },
     )
-    assert denied_deleted.status_code == 400
+    assert denied_deleted.status_code == 404
 
 
 def test_chat_list_preview_tracks_last_message(client):
@@ -711,9 +711,15 @@ def test_forward_and_delete_keep_or_clear_all_media_urls(client):
         headers=auth(alice["user_id"]),
     )
     assert removed.status_code == 200, removed.text
-    body = removed.json()["message"]
-    assert body["media_url"] is None
-    assert body["media_urls"] == []
+    body = removed.json()
+    assert body["removed"] is True
+    assert body["message"] is None
+
+    # The source row is gone, while the forwarded copy keeps shared media.
+    assert all(row["id"] != source["id"] for row in history(client, alice, chat_id))
+    remaining_copy = next(row for row in history(client, alice, target_chat) if row["id"] == copy["id"])
+    assert remaining_copy["media_urls"] == source["media_urls"]
+    assert remaining_copy["media_url"] == source["media_url"]
 
 
 def test_personal_block_prevents_text_messages_until_unblocked(client):
