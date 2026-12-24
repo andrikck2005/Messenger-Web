@@ -133,6 +133,53 @@ def get_channel(
     return services.get_channel(db, current_user, chat_id)
 
 
+@router.delete("/channels/{chat_id}", status_code=204)
+def delete_channel(
+    chat_id: int,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_active_user),
+):
+    recipients = services.delete_channel(db, current_user, chat_id)
+    background_tasks.add_task(events.publish, recipients, events.build_chat_event(chat_id))
+    return Response(status_code=204)
+
+
+@router.get("/channels/{chat_id}/members", response_model=list[schemas.ChatMemberResponse])
+def get_channel_members(
+    chat_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_active_user),
+):
+    return services.list_channel_members(db, current_user, chat_id)
+
+
+@router.post("/channels/{chat_id}/members", response_model=schemas.ChatMemberResponse)
+def add_channel_member(
+    chat_id: int,
+    payload: schemas.ChatMemberAdd,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_active_user),
+):
+    member = services.add_channel_member(db, current_user, chat_id, payload.user_id)
+    background_tasks.add_task(events.publish, [payload.user_id], events.build_chat_event(chat_id))
+    return member
+
+
+@router.delete("/channels/{chat_id}/members/{user_id}", status_code=204)
+def remove_channel_member(
+    chat_id: int,
+    user_id: int,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_active_user),
+):
+    services.remove_channel_member(db, current_user, chat_id, user_id)
+    background_tasks.add_task(events.publish, [user_id], events.build_chat_event(chat_id))
+    return Response(status_code=204)
+
+
 @router.post("/{chat_id}/subscribe", response_model=schemas.ChatResponse)
 def subscribe_channel(
     chat_id: int,
