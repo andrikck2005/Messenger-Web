@@ -28,6 +28,27 @@ def add_contact(
     return services.add_contact(db, current_user, payload.username)
 
 
+
+@router.delete("/contacts/{user_id}", status_code=204)
+def remove_contact(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_active_user),
+):
+    if user_id == current_user.id:
+        raise HTTPException(status_code=400, detail="Нельзя удалить себя из контактов")
+    contact = (
+        db.query(models.Contact)
+        .filter_by(user_id=current_user.id, contact_user_id=user_id)
+        .first()
+    )
+    if contact is None:
+        raise HTTPException(status_code=404, detail="Пользователь не найден в контактах")
+    db.delete(contact)
+    db.commit()
+    return Response(status_code=204)
+
+
 # fmt: off
 @router.get("/blocks")
 def get_blocks(
