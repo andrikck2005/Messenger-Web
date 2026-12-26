@@ -12,14 +12,14 @@ NICKNAME_MAX = 30
 CHAT_NAME_MAX = 50
 
 
-def _has_only_allowed_chars(value: str) -> bool:
-    """Латиница, кириллица, цифры и подчёркивание — больше ничего."""
+def _has_only_allowed_chars(value: str, *, allow_spaces: bool = False) -> bool:
+    """Латиница, кириллица, цифры, пробелы и подчёркивание."""
     for char in value:
         if "a" <= char <= "z" or "A" <= char <= "Z":
             continue
         if "0" <= char <= "9":
             continue
-        if char == "_":
+        if char == "_" or (allow_spaces and char == " "):
             continue
         # U+0400–U+04FF — основной блок кириллицы. isalpha() отсекает
         # служебные знаки, которые тоже входят в этот диапазон.
@@ -61,10 +61,10 @@ def validate_nickname(raw: str | None) -> str:
             status_code=400,
             detail=f"Nickname не может быть длиннее {NICKNAME_MAX} символов",
         )
-    if not _has_only_allowed_chars(value):
+    if not _has_only_allowed_chars(value, allow_spaces=True):
         raise HTTPException(
             status_code=400,
-            detail="Nickname: только латиница, кириллица, цифры и _",
+            detail="Nickname: только латиница, кириллица, цифры, пробелы и _",
         )
     return value
 
