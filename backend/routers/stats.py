@@ -67,7 +67,7 @@ def get_statistics(
             models.User.avatar_url,
         )
         .order_by(desc("message_count"), models.User.id.asc())
-        .limit(3)
+        .limit(10)
         .all()
     )
 
